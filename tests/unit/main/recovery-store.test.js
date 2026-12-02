@@ -208,6 +208,25 @@ describe('recovery store', () => {
       expect(names.some((n) => n.startsWith('show.played.json.corrupt-'))).toBe(true);
     });
 
+    it('retireAllSync removes both files before returning, or only the ones asked for', async () => {
+      await store.write('Show', { showId: 'b1', layout: LAYOUT });
+      await store.writePlayed('Show', { 12: 1 });
+      store.retireAllSync('Show', { layout: false, played: true });
+      expect(fs.existsSync(pathFor('Show'))).toBe(true);
+      expect(fs.existsSync(playedPath('Show'))).toBe(false);
+
+      await store.writePlayed('Show', { 12: 1 });
+      store.retireAllSync('Show');
+      expect(fs.existsSync(pathFor('Show'))).toBe(false);
+      expect(fs.existsSync(playedPath('Show'))).toBe(false);
+    });
+
+    it('retireAllSync is a no-op when missing and never creates directories', () => {
+      store.retireAllSync('Show');
+      expect(fs.existsSync(recoveryDir)).toBe(false);
+      expect(() => store.retireAllSync('')).toThrow(/profile name/);
+    });
+
     it('retire leaves the played file; retirePlayed removes only it', async () => {
       await store.write('Show', { showId: 'b1', layout: LAYOUT });
       await store.writePlayed('Show', { 12: 1 });

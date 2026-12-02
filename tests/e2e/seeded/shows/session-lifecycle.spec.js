@@ -111,6 +111,21 @@ test.describe('Shows - session lifecycle', () => {
     await expect(f1SongId(page)).toHaveAttribute('songid', SAVED_SONG);
   });
 
+  test('the exit marker says how the session ended: running, clean after a quit, still running after a kill', async () => {
+    const markerState = () => JSON.parse(fs.readFileSync(path.join(userDataDir, 'last-session.json'), 'utf8')).state;
+
+    await launch({ beforeLaunch: seedSavedShow() });
+    expect(markerState()).toBe('running');
+    await quit(app);
+    expect(markerState()).toBe('clean');
+
+    await relaunch();
+    await waitForShowSettled(page);
+    expect(markerState()).toBe('running');
+    await crashApp(app);
+    expect(markerState()).toBe('running');
+  });
+
   test('quitting while the prompt is open keeps the night for the next launch', async () => {
     await launch({ beforeLaunch: seedSavedShow() });
     await assignF1(page, LIVE_SONG);

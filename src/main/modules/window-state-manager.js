@@ -144,8 +144,18 @@ function setupWindowStateSaving() {
   // window will be closed for us. Asking "Quit?" would block the shutdown
   // ("Mx. Voice is preventing shutdown"), so let it close, and save now.
   // (Not on query-session-end: that shutdown can still be cancelled.)
+  // Windows doesn't wait for a promise, so the crash-recovery records are
+  // retired before this handler returns: left behind, they would make the
+  // next launch offer to restore a show that was shut down, not crashed.
   mainWindow.on('session-end', () => {
     closeWithoutConfirm = true;
+    if (!keepRecoveryOnExit) {
+      try {
+        showSession?.endForShutdown?.();
+      } catch (err) {
+        debugLog?.error('Error ending the show session at session end', { module: 'app-setup', function: 'setupWindowStateSaving', error: err.message });
+      }
+    }
     prepareMainWindowForClose().catch((err) => {
       debugLog?.error('Error saving state at session end', { module: 'app-setup', function: 'setupWindowStateSaving', error: err.message });
     });

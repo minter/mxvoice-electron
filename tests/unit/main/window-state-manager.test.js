@@ -309,6 +309,31 @@ describe('window state manager', () => {
       expect(showSession.end).toHaveBeenLastCalledWith('clean-exit');
     });
 
+    it('Windows session end ends the session before the handler returns', () => {
+      const { handlers, showSession, calls } = sessionHarness();
+      showSession.endForShutdown = vi.fn(() => { calls.push('endForShutdown'); });
+      handlers['session-end']();
+      // Synchronously: nothing awaited, and ahead of the page flush
+      expect(calls[0]).toBe('endForShutdown');
+    });
+
+    it('Windows session end keeps the record when the page failed to flush earlier', async () => {
+      const { manager, handlers, showSession, window } = sessionHarness();
+      showSession.endForShutdown = vi.fn();
+      window.webContents.executeJavaScript.mockRejectedValueOnce(new Error('page script threw'));
+      await expect(manager.prepareMainWindowForClose({ exit: 'switch' })).rejects.toThrow();
+      window.webContents.executeJavaScript.mockRejectedValueOnce(new Error('page script threw'));
+      handlers['session-end']();
+      expect(showSession.endForShutdown).not.toHaveBeenCalled();
+    });
+
+    it('Windows session end still saves when ending the session throws', async () => {
+      const { handlers, showSession, calls } = sessionHarness();
+      showSession.endForShutdown = vi.fn(() => { throw new Error('boom'); });
+      expect(() => handlers['session-end']()).not.toThrow();
+      await vi.waitFor(() => expect(calls).toContain('saveWindowState'));
+    });
+
     it('a close whose flush failed keeps the record through the quit that follows', async () => {
       const { manager, showSession, window } = sessionHarness();
       // The close button: the page's flush fails outright

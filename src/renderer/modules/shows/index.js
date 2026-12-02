@@ -88,6 +88,17 @@ function defaultDeps(overrides) {
   return deps;
 }
 
+/** What a restore offer holds and how old it is, for `crash_restore_offered`. */
+function offerDetails(recovery) {
+  const ageMs = Date.now() - recovery.savedAt;
+  return {
+    age_minutes: Number.isFinite(ageMs) ? Math.max(0, Math.round(ageMs / 60000)) : undefined,
+    has_layout: recovery.hasLayout,
+    has_played_counts: recovery.hasPlayed,
+    expired_handoff: recovery.expiredHandoff ?? undefined,
+  };
+}
+
 /**
  * Settle a show in progress: a fresh handoff restores silently, any other
  * record asks, and no record opens the saved show. The night's played counts
@@ -99,7 +110,7 @@ async function resolveRecovery(recovery, deps) {
   if (recovery?.handoff) {
     choice = 'restore';
   } else if (recovery) {
-    deps.track('crash_restore_offered');
+    deps.track('crash_restore_offered', offerDetails(recovery));
     const restore = await deps.confirm(crashMessage(recovery.savedAt), 'Restore show?', {
       confirmLabel: 'Restore show in progress',
       cancelLabel: 'Open saved show',

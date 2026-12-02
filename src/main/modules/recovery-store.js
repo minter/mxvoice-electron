@@ -10,8 +10,8 @@
  * knows why the app is about to restart; a handed-off record also carries
  * `handoffAt`, when it was marked.
  *
- * Only `write` creates the recovery directory; `retire`, `discard` and `markHandoff`
- * never create anything.
+ * Only `write` creates the recovery directory; `retire`, `retireAllSync`, `discard`
+ * and `markHandoff` never create anything.
  *
  * Next to it, `<key>.played.json` holds the night's per-song played counts:
  * { version: 1, savedAt, handoff, counts: { <songId>: n } }, with `handoffAt`
@@ -147,6 +147,17 @@ export function createRecoveryStore({
     await fs.promises.rm(getRecoveryPath(profileName), { force: true });
   }
 
+  /**
+   * Remove both files before returning, for an exit that will not wait for a
+   * promise: Windows may end the process as soon as its session-end handler
+   * returns.
+   */
+  function retireAllSync(profileName, { layout = true, played = true } = {}) {
+    assertProfileName(profileName);
+    if (layout) fs.rmSync(getRecoveryPath(profileName), { force: true });
+    if (played) fs.rmSync(getPlayedPath(profileName), { force: true });
+  }
+
   /** Rename a file to its .discarded.json copy, replacing an older one; a missing file is fine. */
   async function setAside(filePath) {
     try {
@@ -212,7 +223,7 @@ export function createRecoveryStore({
     await fs.promises.rm(getPlayedPath(profileName), { force: true });
   }
 
-  return { write, read, markHandoff, clearHandoff, retire, discard, clearAll, writePlayed, readPlayed, retirePlayed };
+  return { write, read, markHandoff, clearHandoff, retire, retireAllSync, discard, clearAll, writePlayed, readPlayed, retirePlayed };
 }
 
 export default { createRecoveryStore };

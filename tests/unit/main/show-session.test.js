@@ -56,6 +56,11 @@ function fakeRecoveryStore(clock) {
       calls.push(['retire', profile]);
       records.delete(profile);
     }),
+    retireAllSync: vi.fn((profile, { layout = true, played: playedToo = true } = {}) => {
+      calls.push(['retireAllSync', profile, { layout, played: playedToo }]);
+      if (layout) records.delete(profile);
+      if (playedToo) played.delete(profile);
+    }),
     clearAll: vi.fn(async () => {
       calls.push(['clearAll']);
       records.clear();
@@ -134,7 +139,7 @@ describe('show session', () => {
     expect(opened.doc).toBe(ctx.doc);
     expect(opened.show.id).toBe(showId);
     expect(opened.show.layout).toEqual(layoutWith(1));
-    expect(opened.recovery).toEqual({ savedAt: T0 - MINUTE, handoff: null, showId });
+    expect(opened.recovery).toMatchObject({ savedAt: T0 - MINUTE, handoff: null, showId });
     expect(opened.generation).toBe(1);
     expect(ctx.session.state()).toMatchObject({ profile: 'Alice', status: 'loading', generation: 1 });
     expect(ctx.rebuildMenu).toHaveBeenCalled();
@@ -157,12 +162,12 @@ describe('show session', () => {
     const record = { version: 1, showId, handoff: 'update', layout: layoutWith(7) };
 
     ctx.recoveryStore.records.set('Alice', { ...record, savedAt: T0 - 14 * MINUTE });
-    expect((await ctx.session.open()).recovery).toEqual({
+    expect((await ctx.session.open()).recovery).toMatchObject({
       savedAt: T0 - 14 * MINUTE, handoff: 'update', showId,
     });
 
     ctx.recoveryStore.records.set('Alice', { ...record, savedAt: T0 - 16 * MINUTE });
-    expect((await ctx.session.open()).recovery).toEqual({
+    expect((await ctx.session.open()).recovery).toMatchObject({
       savedAt: T0 - 16 * MINUTE, handoff: null, showId,
     });
   });
@@ -389,7 +394,7 @@ describe('show session', () => {
 
     ctx.clock.t = T0 + 21 * MINUTE;
     const reopened = await ctx.session.open();
-    expect(reopened.recovery).toEqual({ savedAt: T0, handoff: 'renderer-crash', showId });
+    expect(reopened.recovery).toMatchObject({ savedAt: T0, handoff: 'renderer-crash', showId });
 
     // The window is measured from the handoff, not the edit
     ctx.clock.t = T0 + 36 * MINUTE;
@@ -412,7 +417,7 @@ describe('show session', () => {
     // Still fenced: no write lands from the crashed page
     await expect(ctx.session.saveRecovery(layoutWith(5))).resolves.toMatchObject({ skipped: true });
     // The reload prompts again
-    expect((await ctx.session.open()).recovery).toEqual({ savedAt: T0 - MINUTE, handoff: null, showId: 'show-1' });
+    expect((await ctx.session.open()).recovery).toMatchObject({ savedAt: T0 - MINUTE, handoff: null, showId: 'show-1' });
   });
 
   it('handoff before ready fences without marking the record', async () => {
@@ -540,7 +545,7 @@ describe('show session', () => {
       ctx.recoveryStore.records.set('Alice', { ...record, ...extra });
       await ctx.session.open();
       const empty = await ctx.session.startEmpty();
-      expect(empty.recovery).toEqual({ savedAt: T0 - MINUTE, handoff, showId: 'show-1' });
+      expect(empty.recovery).toMatchObject({ savedAt: T0 - MINUTE, handoff, showId: 'show-1' });
       // Restoring lands the show in progress on the empty show
       await expect(ctx.session.resolveRecovery('restore')).resolves.toEqual({ layout: layoutWith(9), counts: {} });
     }
@@ -608,7 +613,7 @@ describe('show session', () => {
 
       // The next open (after another crash) reports it without a handoff
       const reopened = await ctx.session.open();
-      expect(reopened.recovery).toEqual({ savedAt, handoff: null, showId: 'show-1' });
+      expect(reopened.recovery).toMatchObject({ savedAt, handoff: null, showId: 'show-1' });
     }
 
     // An ordinary record is not rewritten on restore
@@ -1552,7 +1557,7 @@ describe('show session played counts', () => {
 
     const opened = await ctx.session.open();
 
-    expect(opened.recovery).toEqual({ savedAt: T0 - MINUTE, handoff: null, showId: null });
+    expect(opened.recovery).toMatchObject({ savedAt: T0 - MINUTE, handoff: null, showId: null });
     // Counts start empty until the recovery is settled
     expect(ctx.session.state().hasPlayed).toBe(false);
   });
@@ -1793,6 +1798,117 @@ describe('show session played counts', () => {
     await readyWithoutRecovery(ctx);
     await expect(ctx.session.recordPlay('abc')).rejects.toThrow('Invalid song id');
     await expect(ctx.session.clearPlayed('1x')).rejects.toThrow('Invalid song id');
+  });
+});
+
+describe('what a restore offer holds, for analytics', () => {
+  const record = (extra = {}) => ({ version: 1, showId: 'show-1', savedAt: T0 - MINUTE, handoff: null, layout: layoutWith(7), ...extra });
+  const playedRecord = { version: 1, savedAt: T0 - MINUTE, handoff: null, counts: { 12: 2 } };
+
+  it('says whether a layout, played counts or both are offered', async () => {
+    const both = setup();
+    both.recoveryStore.records.set('Alice', record());
+    both.recoveryStore.played.set('Alice', playedRecord);
+    expect((await both.session.open()).recovery).toMatchObject({ hasLayout: true, hasPlayed: true, expiredHandoff: null });
+
+    const layoutOnly = setup();
+    layoutOnly.recoveryStore.records.set('Alice', record());
+    expect((await layoutOnly.session.open()).recovery).toMatchObject({ hasLayout: true, hasPlayed: false });
+
+    const playedOnly = setup();
+    playedOnly.recoveryStore.played.set('Alice', playedRecord);
+    expect((await playedOnly.session.open()).recovery).toMatchObject({ hasLayout: false, hasPlayed: true });
+  });
+
+  it('names a handoff only once it is too old to restore silently', async () => {
+    const fresh = setup();
+    fresh.recoveryStore.records.set('Alice', record({ handoff: 'update', handoffAt: T0 - 14 * MINUTE }));
+    expect((await fresh.session.open()).recovery).toMatchObject({ handoff: 'update', expiredHandoff: null });
+
+    const late = setup();
+    late.recoveryStore.records.set('Alice', record({ handoff: 'renderer-crash', handoffAt: T0 - 16 * MINUTE }));
+    expect((await late.session.open()).recovery).toMatchObject({ handoff: null, expiredHandoff: 'renderer-crash' });
+  });
+});
+
+describe('show session endForShutdown', () => {
+  it('retires the layout record and the played counts before it returns', async () => {
+    const ctx = setup();
+    await openReady(ctx);
+    await ctx.session.saveRecovery(layoutWith(8));
+    await ctx.session.recordPlay('12');
+    expect(ctx.recoveryStore.records.has('Alice')).toBe(true);
+    expect(ctx.recoveryStore.played.has('Alice')).toBe(true);
+
+    ctx.session.endForShutdown();
+    // No await: Windows may end the process as soon as the handler returns
+    expect(ctx.recoveryStore.records.has('Alice')).toBe(false);
+    expect(ctx.recoveryStore.played.has('Alice')).toBe(false);
+
+    await vi.waitFor(() => expect(ctx.session.state().status).toBe('idle'));
+    // The session has ended: later writes are refused and end() is a no-op
+    await expect(ctx.session.saveRecovery(layoutWith(9))).resolves.toMatchObject({ skipped: true });
+    await expect(ctx.session.recordPlay('12')).resolves.toMatchObject({ skipped: true });
+    await ctx.session.end('clean-exit');
+    expect(ctx.recoveryStore.retire).toHaveBeenCalledOnce();
+  });
+
+  it('removes a record that a write already in flight puts back', async () => {
+    const ctx = setup();
+    await openReady(ctx);
+    let releaseWrite;
+    ctx.recoveryStore.write.mockImplementationOnce(async (profile, { showId, layout }) => {
+      await new Promise((resolve) => { releaseWrite = resolve; });
+      ctx.recoveryStore.records.set(profile, { version: 1, showId, savedAt: T0, handoff: null, layout });
+    });
+    const inFlight = ctx.session.saveRecovery(layoutWith(8));
+    await vi.waitFor(() => expect(releaseWrite).toBeTypeOf('function'));
+
+    ctx.session.endForShutdown();
+    releaseWrite();
+    await inFlight;
+    await vi.waitFor(() => expect(ctx.session.state().status).toBe('idle'));
+    expect(ctx.recoveryStore.records.has('Alice')).toBe(false);
+  });
+
+  it('keeps a record the session never replaced: the crash prompt is still open', async () => {
+    const ctx = setup();
+    ctx.recoveryStore.records.set('Alice', { version: 1, showId: 'show-1', savedAt: T0, handoff: null, layout: layoutWith(7) });
+    ctx.recoveryStore.played.set('Alice', { version: 1, savedAt: T0, handoff: null, counts: { 12: 2 } });
+    await ctx.session.open();
+
+    ctx.session.endForShutdown();
+    expect(ctx.recoveryStore.retireAllSync).toHaveBeenCalledWith('Alice', { layout: false, played: false });
+    await vi.waitFor(() => expect(ctx.session.state().status).toBe('idle'));
+    expect(ctx.recoveryStore.records.has('Alice')).toBe(true);
+    expect(ctx.recoveryStore.played.has('Alice')).toBe(true);
+  });
+
+  it('keeps a record handed off to the next launch', async () => {
+    const ctx = setup();
+    await openReady(ctx);
+    await ctx.session.saveRecovery(layoutWith(8));
+    await ctx.session.handoff('update');
+
+    ctx.session.endForShutdown();
+    await vi.waitFor(() => expect(ctx.session.state().status).toBe('idle'));
+    expect(ctx.recoveryStore.records.get('Alice')).toMatchObject({ handoff: 'update' });
+  });
+
+  it('does nothing without a session, and a failed retire is only logged', async () => {
+    const idle = setup();
+    idle.session.endForShutdown();
+    expect(idle.recoveryStore.retireAllSync).not.toHaveBeenCalled();
+
+    const ctx = setup();
+    await openReady(ctx);
+    ctx.recoveryStore.retireAllSync.mockImplementationOnce(() => { throw new Error('EPERM'); });
+    expect(() => ctx.session.endForShutdown()).not.toThrow();
+    expect(ctx.debugLog.warn).toHaveBeenCalledWith(
+      'Could not retire the recovery records at session end',
+      expect.objectContaining({ error: 'EPERM' })
+    );
+    await vi.waitFor(() => expect(ctx.session.state().status).toBe('idle'));
   });
 });
 

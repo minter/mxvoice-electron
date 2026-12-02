@@ -77,6 +77,8 @@ import { createShowStore } from './modules/show-store.js';
 import { createRecoveryStore } from './modules/recovery-store.js';
 import { createShowSession } from './modules/show-session.js';
 import { createRendererGoneHandler } from './modules/renderer-crash-handler.js';
+import { createExitMarker } from './modules/exit-marker.js';
+import { createProcessGoneReporter } from './modules/process-gone-analytics.js';
 import { createSquirrelReadiness, createUpdateInstaller } from './modules/update-install.js';
 import { getProfileDirectoryKey, hasUsableDirectoryKey, getProfileShowsPath, getProfileStatePath, getRecoveryDirectory, getRecoveryPath } from './modules/profile-paths.js';
 import { quietlyAnnouncedVersion, recordAvailableUpdate, recordDownloadedUpdate } from './modules/pending-update.js';
@@ -638,7 +640,29 @@ function checkOldConfig() {
 // Initialize analytics
 let analytics = null;
 
+// How the last process ended, read at launch for app_launched; this one is
+// marked clean once it is really quitting (will-quit is not emitted on a
+// Windows session end or by app.exit())
+const exitMarker = createExitMarker({
+  fs,
+  getPath: () => path.join(app.getPath('userData'), 'last-session.json'),
+  appVersion: app.getVersion(),
+  debugLog
+});
+let quitStarted = false;
+const processGone = createProcessGoneReporter({
+  track: (name, properties) => analytics?.trackEvent(name, properties),
+  isQuitting: () => quitStarted
+});
+
 async function initializeAnalytics() {
+  // Before anything can fail or return: the marker is kept whether or not
+  // analytics is on, so the first launch after consent reports correctly
+  const previousExit = exitMarker.begin();
+  app.on('will-quit', () => exitMarker.mark('clean'));
+  app.on('before-quit', () => { quitStarted = true; });
+  app.on('child-process-gone', (_event, details) => processGone.childGone(details));
+
   if (!app.isPackaged && process.env.ANALYTICS_ENABLED !== '1') {
     debugLog.info('Skipping analytics module load in dev/test mode', {
       function: 'initializeAnalytics'
@@ -679,6 +703,7 @@ async function initializeAnalytics() {
     arch: process.arch,
     electron_version: process.versions.electron,
     profile_count: profileCount,
+    ...previousExit,
     // Person properties so any event can be broken down by the install's current version/OS
     $set: { app_version: appVersion, os: process.platform, arch: process.arch },
   });
@@ -860,6 +885,7 @@ function initializeMainProcessServices() {
   });
 
   const dependencies = {
+    markCleanExit: () => exitMarker.mark('clean'),
     getMainWindow: () => mainWindow,
     getDb: () => db,
     setDb: (next) => { db = next; },
@@ -980,6 +1006,9 @@ const createWindow = async () => {
 
     mainWindow = appSetup.createWindow(windowOptions);
     mainWindow.webContents.on('render-process-gone', rendererGoneHandler);
+    mainWindow.webContents.on('render-process-gone', (_event, details) => processGone.rendererGone(details));
+    // Windows shutdown, restart or log off: recorded before the handler returns
+    mainWindow.on('session-end', () => exitMarker.mark('session-end'));
 
     // Track library stats now that DB is available
     trackLibraryStats();

@@ -59,6 +59,8 @@ export function register(deps) {
     try {
       // app.exit() skips before-quit, so flush analytics first
       await analytics?.endSession();
+      // ...and will-quit, which is where a clean exit is otherwise recorded
+      deps.markCleanExit?.();
       app.relaunch();
       app.exit();
       return { success: true };
