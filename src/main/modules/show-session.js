@@ -11,7 +11,8 @@
  *
  * `end()` is the only way out of a session. It raises a fence first, waits
  * for any recovery write already in flight, then retires. The fence stays up
- * until the next `open()`.
+ * until the next `open()`. `endForShutdown()` is the same clean exit for a
+ * Windows session end, with the retire done before it returns.
  *
  * Show mutations need a ready, unfenced session and run one at a time; a
  * second call while one runs is rejected as 'busy'. Each saves the show
@@ -423,10 +424,14 @@ export function createShowSession({
   // that runs while they await must not have its profile retired or marked,
   // or its status overwritten.
   async function end(reason) {
+    const ending = beginEnd(reason);
+    if (ending) await finishEnd(ending);
+  }
+
+  // Decides what this exit keeps and raises the fence, all before any await
+  function beginEnd(reason) {
     if (!END_REASONS.has(reason)) throw new Error(`Invalid session end reason: ${String(reason)}`);
-    if (!profile || ended) return;
-    const p = profile;
-    const g = generation;
+    if (!profile || ended) return null;
     // A show that never became ready (crash prompt still open, failed or
     // unreadable open) never replaced the record, so quitting or switching
     // must leave it for the next open
@@ -436,9 +441,13 @@ export function createShowSession({
     // still open, a failed or unreadable open): a quit while a show change
     // loads has nothing to restore
     const keptPlayed = (handedOff || !playedSettled) && KEPT_AFTER_HANDOFF.has(reason);
-    const handoffDone = pendingHandoff;
+    const ending = { reason, p: profile, g: generation, kept, keptPlayed, handoffDone: pendingHandoff };
     ended = true;
     fenced = true;
+    return ending;
+  }
+
+  async function finishEnd({ reason, p, g, kept, keptPlayed, handoffDone }) {
     if (handoffDone) await handoffDone;
     await writeQueue;
     // A library import and a profile delete clear the records themselves,
@@ -456,6 +465,27 @@ export function createShowSession({
       setPlayed(new Map());
       setStatus('idle');
     }
+  }
+
+  /**
+   * A clean exit that cannot wait: Windows is ending the session (shutdown,
+   * restart, log off) and may end the process as soon as the handler returns.
+   * The records a clean exit retires are removed before this returns. The
+   * rest of end() still runs for as long as the process lives: a recovery
+   * write that was already in flight could put a file back, and the retire
+   * after it removes that too.
+   */
+  function endForShutdown() {
+    const ending = beginEnd('clean-exit');
+    if (!ending) return;
+    try {
+      recoveryStore.retireAllSync(ending.p, { layout: !ending.kept, played: !ending.keptPlayed });
+    } catch (error) {
+      debugLog?.warn?.('Could not retire the recovery records at session end', { ...logCtx('endForShutdown'), error: error.message });
+    }
+    finishEnd(ending).catch((error) => {
+      debugLog?.warn?.('Could not finish ending the session at session end', { ...logCtx('endForShutdown'), error: error.message });
+    });
   }
 
   async function handoff(reason) {
@@ -807,6 +837,7 @@ export function createShowSession({
     reportReady,
     saveRecovery,
     end,
+    endForShutdown,
     handoff,
     cancelHandoff,
     rendererGone,

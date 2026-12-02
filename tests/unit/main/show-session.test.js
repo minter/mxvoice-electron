@@ -56,6 +56,11 @@ function fakeRecoveryStore(clock) {
       calls.push(['retire', profile]);
       records.delete(profile);
     }),
+    retireAllSync: vi.fn((profile, { layout = true, played: playedToo = true } = {}) => {
+      calls.push(['retireAllSync', profile, { layout, played: playedToo }]);
+      if (layout) records.delete(profile);
+      if (playedToo) played.delete(profile);
+    }),
     clearAll: vi.fn(async () => {
       calls.push(['clearAll']);
       records.clear();
@@ -1793,6 +1798,87 @@ describe('show session played counts', () => {
     await readyWithoutRecovery(ctx);
     await expect(ctx.session.recordPlay('abc')).rejects.toThrow('Invalid song id');
     await expect(ctx.session.clearPlayed('1x')).rejects.toThrow('Invalid song id');
+  });
+});
+
+describe('show session endForShutdown', () => {
+  it('retires the layout record and the played counts before it returns', async () => {
+    const ctx = setup();
+    await openReady(ctx);
+    await ctx.session.saveRecovery(layoutWith(8));
+    await ctx.session.recordPlay('12');
+    expect(ctx.recoveryStore.records.has('Alice')).toBe(true);
+    expect(ctx.recoveryStore.played.has('Alice')).toBe(true);
+
+    ctx.session.endForShutdown();
+    // No await: Windows may end the process as soon as the handler returns
+    expect(ctx.recoveryStore.records.has('Alice')).toBe(false);
+    expect(ctx.recoveryStore.played.has('Alice')).toBe(false);
+
+    await vi.waitFor(() => expect(ctx.session.state().status).toBe('idle'));
+    // The session has ended: later writes are refused and end() is a no-op
+    await expect(ctx.session.saveRecovery(layoutWith(9))).resolves.toMatchObject({ skipped: true });
+    await expect(ctx.session.recordPlay('12')).resolves.toMatchObject({ skipped: true });
+    await ctx.session.end('clean-exit');
+    expect(ctx.recoveryStore.retire).toHaveBeenCalledOnce();
+  });
+
+  it('removes a record that a write already in flight puts back', async () => {
+    const ctx = setup();
+    await openReady(ctx);
+    let releaseWrite;
+    ctx.recoveryStore.write.mockImplementationOnce(async (profile, { showId, layout }) => {
+      await new Promise((resolve) => { releaseWrite = resolve; });
+      ctx.recoveryStore.records.set(profile, { version: 1, showId, savedAt: T0, handoff: null, layout });
+    });
+    const inFlight = ctx.session.saveRecovery(layoutWith(8));
+    await vi.waitFor(() => expect(releaseWrite).toBeTypeOf('function'));
+
+    ctx.session.endForShutdown();
+    releaseWrite();
+    await inFlight;
+    await vi.waitFor(() => expect(ctx.session.state().status).toBe('idle'));
+    expect(ctx.recoveryStore.records.has('Alice')).toBe(false);
+  });
+
+  it('keeps a record the session never replaced: the crash prompt is still open', async () => {
+    const ctx = setup();
+    ctx.recoveryStore.records.set('Alice', { version: 1, showId: 'show-1', savedAt: T0, handoff: null, layout: layoutWith(7) });
+    ctx.recoveryStore.played.set('Alice', { version: 1, savedAt: T0, handoff: null, counts: { 12: 2 } });
+    await ctx.session.open();
+
+    ctx.session.endForShutdown();
+    expect(ctx.recoveryStore.retireAllSync).toHaveBeenCalledWith('Alice', { layout: false, played: false });
+    await vi.waitFor(() => expect(ctx.session.state().status).toBe('idle'));
+    expect(ctx.recoveryStore.records.has('Alice')).toBe(true);
+    expect(ctx.recoveryStore.played.has('Alice')).toBe(true);
+  });
+
+  it('keeps a record handed off to the next launch', async () => {
+    const ctx = setup();
+    await openReady(ctx);
+    await ctx.session.saveRecovery(layoutWith(8));
+    await ctx.session.handoff('update');
+
+    ctx.session.endForShutdown();
+    await vi.waitFor(() => expect(ctx.session.state().status).toBe('idle'));
+    expect(ctx.recoveryStore.records.get('Alice')).toMatchObject({ handoff: 'update' });
+  });
+
+  it('does nothing without a session, and a failed retire is only logged', async () => {
+    const idle = setup();
+    idle.session.endForShutdown();
+    expect(idle.recoveryStore.retireAllSync).not.toHaveBeenCalled();
+
+    const ctx = setup();
+    await openReady(ctx);
+    ctx.recoveryStore.retireAllSync.mockImplementationOnce(() => { throw new Error('EPERM'); });
+    expect(() => ctx.session.endForShutdown()).not.toThrow();
+    expect(ctx.debugLog.warn).toHaveBeenCalledWith(
+      'Could not retire the recovery records at session end',
+      expect.objectContaining({ error: 'EPERM' })
+    );
+    await vi.waitFor(() => expect(ctx.session.state().status).toBe('idle'));
   });
 });
 
