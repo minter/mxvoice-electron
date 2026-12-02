@@ -185,7 +185,7 @@ describe('openSessionOnStartup', () => {
     expect(prompted.deps.confirm.mock.calls[1][1]).toBe('Restore show?');
     expect(prompted.api.resolveRecovery).toHaveBeenCalledWith('restore');
     expect(prompted.calls).toEqual(['apply:Live', 'ready:8:true', 'unlock']);
-    expect(prompted.deps.track).toHaveBeenCalledWith('crash_restore_offered');
+    expect(prompted.deps.track).toHaveBeenCalledWith('crash_restore_offered', expect.objectContaining({ age_minutes: 0 }));
 
     const handedOff = setup({ open: ok({ unreadable: true, generation: 4 }), confirm: vi.fn(async () => true) });
     handedOff.api.startEmpty.mockResolvedValue(ok({ layout: savedLayout, generation: 8, recovery: { savedAt, handoff: 'renderer-crash', showId: 'b1' } }));
@@ -246,9 +246,29 @@ describe('openSessionOnStartup', () => {
     const asked = setup({ open: opened({ savedAt: Date.now(), handoff: null, showId: 'b1' }), confirm: vi.fn(async () => true) });
     await openSessionOnStartup(asked.deps);
     expect(asked.deps.track.mock.calls).toEqual([
-      ['crash_restore_offered'],
+      ['crash_restore_offered', { age_minutes: 0, has_layout: undefined, has_played_counts: undefined, expired_handoff: undefined }],
       ['crash_restore_chosen', { choice: 'restore' }]
     ]);
+
+    // What is offered and how old it is go with the offer
+    const old = setup({
+      open: opened({
+        savedAt: Date.now() - 90 * 60 * 1000, handoff: null, showId: null,
+        hasLayout: false, hasPlayed: true, expiredHandoff: 'update'
+      })
+    });
+    await openSessionOnStartup(old.deps);
+    expect(old.deps.track).toHaveBeenCalledWith('crash_restore_offered', {
+      age_minutes: 90, has_layout: false, has_played_counts: true, expired_handoff: 'update'
+    });
+
+    // A record with no usable time, or one from the future, reports no nonsense age
+    const undated = setup({ open: opened({ savedAt: undefined, handoff: null, showId: 'b1' }) });
+    await openSessionOnStartup(undated.deps);
+    expect(undated.deps.track.mock.calls[0][1].age_minutes).toBeUndefined();
+    const ahead = setup({ open: opened({ savedAt: Date.now() + 60 * 60 * 1000, handoff: null, showId: 'b1' }) });
+    await openSessionOnStartup(ahead.deps);
+    expect(ahead.deps.track.mock.calls[0][1].age_minutes).toBe(0);
 
     const declined = setup({ open: opened({ savedAt: Date.now(), handoff: null, showId: 'b1' }) });
     await openSessionOnStartup(declined.deps);

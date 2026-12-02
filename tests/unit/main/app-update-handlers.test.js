@@ -34,6 +34,16 @@ describe('app update IPC handlers', () => {
   beforeEach(() => vi.clearAllMocks());
   afterEach(() => vi.useRealTimers());
 
+  it('a restart records a clean exit before it exits, since app.exit() skips will-quit', async () => {
+    const order = [];
+    const markCleanExit = vi.fn(() => order.push('mark'));
+    app.exit.mockImplementationOnce(() => order.push('exit'));
+    const { analytics } = setup(null, { markCleanExit });
+    analytics.endSession = vi.fn(async () => { order.push('endSession'); });
+    await expect(invoke('app-restart')).resolves.toEqual({ success: true });
+    expect(order).toEqual(['endSession', 'mark', 'exit']);
+  });
+
   it('checks for updates and resets download approval state', async () => {
     const updateInfo = { version: '4.4.0' };
     const autoUpdater = { checkForUpdates: vi.fn().mockResolvedValue({ updateInfo }) };

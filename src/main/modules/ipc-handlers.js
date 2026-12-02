@@ -67,6 +67,7 @@ function initializeIpcHandlers(dependencies) {
   fileOperations.initializeFileOperations(dependencies);
 
   const deps = {
+    markCleanExit: dependencies.markCleanExit,
     getMainWindow,
     getDb,
     getCurrentProfile,

@@ -302,7 +302,12 @@ export function createShowSession({
     return {
       savedAt: Math.max(record?.savedAt ?? -Infinity, playedRecord?.savedAt ?? -Infinity),
       handoff: source.handoff && fresh ? source.handoff : null,
-      showId: record?.showId ?? null
+      showId: record?.showId ?? null,
+      // For analytics only: what is being offered, and whether it was handed
+      // off to a restart that came too late to restore silently
+      hasLayout: !!record,
+      hasPlayed: !!playedRecord,
+      expiredHandoff: source.handoff && !fresh ? source.handoff : null
     };
   }
 
