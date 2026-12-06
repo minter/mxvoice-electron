@@ -126,7 +126,9 @@
           ]
         }
       ],
-      "publisherName": "Haynie Minter",
+      "signtoolOptions": {
+        "publisherName": "Haynie Minter"
+      },
       "verifyUpdateCodeSignature": true,
       "signAndEditExecutable": true
     },

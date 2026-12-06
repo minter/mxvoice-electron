@@ -68,7 +68,7 @@ const blockMapPath = path.join(distDir, blockMapFile);
 // release can never be signed by a certificate the clients would then refuse.
 let installerSignature;
 try {
-  installerSignature = verifyExpectedPublisher(installerPath, packageJson.build?.win?.publisherName);
+  installerSignature = verifyExpectedPublisher(installerPath, packageJson.build?.win?.signtoolOptions?.publisherName);
 } catch (error) {
   console.error(`[publishWindows] Refusing to publish ${installerFile}: ${error.message}`);
   process.exit(1);
