@@ -8,9 +8,13 @@
  * @module update-analytics
  */
 
-// Being offline (common at live-event venues) is not an updater problem
+// Being offline (common at live-event venues) is not an updater problem.
+// NETWORK_IO_SUSPENDED is a check that runs as the machine wakes from sleep.
 const OFFLINE_PATTERN =
-  /net::ERR_(INTERNET_DISCONNECTED|NETWORK_CHANGED|NAME_NOT_RESOLVED|CONNECTION_TIMED_OUT|CONNECTION_REFUSED|CONNECTION_RESET|ADDRESS_UNREACHABLE|PROXY_CONNECTION_FAILED)|\b(ENOTFOUND|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|ENETUNREACH)\b/;
+  /net::ERR_(INTERNET_DISCONNECTED|NETWORK_CHANGED|NETWORK_IO_SUSPENDED|NAME_NOT_RESOLVED|TIMED_OUT|CONNECTION_TIMED_OUT|CONNECTION_REFUSED|CONNECTION_RESET|CONNECTION_CLOSED|CONNECTION_ABORTED|ADDRESS_UNREACHABLE|PROXY_CONNECTION_FAILED)\b|\b(ENOTFOUND|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|ENETUNREACH)\b/;
+
+// Chromium network errors carry no `code`, only this name in the message
+const NET_ERROR_PATTERN = /net::ERR_[A-Z0-9_]+/;
 
 /**
  * @param {Error|undefined} error - Error emitted by electron-updater
@@ -25,6 +29,8 @@ export function describeUpdateError(error, { downloading = false } = {}) {
   // The updater's 'error' event covers both checking and downloading
   const stage = downloading ? 'download' : 'check';
   if (code) return { error_code: code, stage };
+  const netError = NET_ERROR_PATTERN.exec(error?.message ?? '')?.[0];
+  if (netError) return { error_code: netError, stage };
   if (error?.statusCode) return { error_code: `HTTP_${error.statusCode}`, stage };
   return { error_code: 'unknown', stage };
 }
