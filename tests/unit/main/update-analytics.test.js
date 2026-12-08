@@ -19,6 +19,21 @@ describe('describeUpdateError', () => {
     expect(describeUpdateError(err)).toEqual({ error_code: 'HTTP_503', stage: 'check' });
   });
 
+  it('reports the Chromium network error name when there is no code', () => {
+    const err = error('net::ERR_CERT_DATE_INVALID\n    at SimpleURLLoaderWrapper (node:electron/js2c/browser_init:2:1)');
+    expect(describeUpdateError(err)).toEqual({ error_code: 'net::ERR_CERT_DATE_INVALID', stage: 'check' });
+  });
+
+  it('reports only the network error name, not the rest of the message', () => {
+    const err = error('Cannot download "https://example.invalid/latest.yml": net::ERR_SSL_PROTOCOL_ERROR');
+    expect(describeUpdateError(err, { downloading: true })).toEqual({ error_code: 'net::ERR_SSL_PROTOCOL_ERROR', stage: 'download' });
+  });
+
+  it('prefers the updater error code over a network error name in the message', () => {
+    const err = error('net::ERR_CERT_DATE_INVALID', 'ERR_UPDATER_LATEST_VERSION_NOT_FOUND');
+    expect(describeUpdateError(err)).toEqual({ error_code: 'ERR_UPDATER_LATEST_VERSION_NOT_FOUND', stage: 'check' });
+  });
+
   it('labels errors without a code or status as unknown', () => {
     expect(describeUpdateError(error('something odd'))).toEqual({ error_code: 'unknown', stage: 'check' });
   });
@@ -28,6 +43,10 @@ describe('describeUpdateError', () => {
     'net::ERR_NETWORK_CHANGED',
     'net::ERR_NAME_NOT_RESOLVED',
     'net::ERR_CONNECTION_TIMED_OUT',
+    'net::ERR_NETWORK_IO_SUSPENDED',
+    'net::ERR_TIMED_OUT',
+    'net::ERR_CONNECTION_CLOSED',
+    'net::ERR_CONNECTION_ABORTED',
     'getaddrinfo ENOTFOUND github.com',
     'connect ETIMEDOUT 140.82.112.3:443',
     'getaddrinfo EAI_AGAIN github.com',
