@@ -91,8 +91,12 @@ test.describe('Shows - session lifecycle', () => {
   test.afterEach(async () => {
     await app?.close().catch(() => {});
     app = null;
-    for (const home of homes.splice(0)) fs.rmSync(home, { recursive: true, force: true });
-    if (suiteRoot) fs.rmSync(suiteRoot, { recursive: true, force: true });
+    // A test can end on crashApp. On Windows the killed processes' files can
+    // stay locked for a moment after taskkill returns, so removal fails with
+    // EPERM; rmSync retries EPERM/EBUSY when given maxRetries.
+    const removal = { recursive: true, force: true, maxRetries: 10, retryDelay: 200 };
+    for (const home of homes.splice(0)) fs.rmSync(home, removal);
+    if (suiteRoot) fs.rmSync(suiteRoot, removal);
   });
 
   test('a clean quit discards the night', async () => {
