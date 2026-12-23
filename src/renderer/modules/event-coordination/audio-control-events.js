@@ -6,6 +6,7 @@
  */
 
 import { initFadeModifierCue } from '../ui/fade-modifier-cue.js';
+import { trackPlaybackControl } from '../audio/playback-analytics.js';
 
 export default class AudioControlEvents {
   constructor(dependencies = {}) {
@@ -204,7 +205,8 @@ export default class AudioControlEvents {
         }
         
         // Toggle UI state
-        document.getElementById('mute_button')?.classList.toggle('active');
+        const muted = document.getElementById('mute_button')?.classList.toggle('active');
+        trackPlaybackControl(muted ? 'mute' : 'unmute');
         document.getElementById('song_now_playing')?.classList.toggle('text-secondary');
       } catch (error) {
         this.debugLog?.error('Error in mute button handler:', error);

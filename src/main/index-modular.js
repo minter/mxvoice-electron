@@ -504,6 +504,10 @@ async function initializeMainDatabaseWrapper() {
     });
     
     db = await dbModule.initializeMainDatabase();
+    // An existing library that would not open was set aside for a new, empty one
+    if (dbModule.takeOpenProblem?.() === 'replaced') {
+      trackEvent('library_open_failed', { outcome: 'replaced' });
+    }
     
     if (db) {
       debugLog.info('Main database initialized successfully', { 
@@ -521,6 +525,8 @@ async function initializeMainDatabaseWrapper() {
       function: "initializeMainDatabaseWrapper",
       error: error.message 
     });
+    dbModule?.takeOpenProblem?.();
+    trackEvent('library_open_failed', { outcome: 'failed' });
     db = null;
     throw error;
   }
@@ -640,6 +646,11 @@ function checkOldConfig() {
 // Initialize analytics
 let analytics = null;
 
+// For modules created before analytics exists; a no-op until it does
+function trackEvent(name, properties) {
+  analytics?.trackEvent(name, properties);
+}
+
 // How the last process ended, read at launch for app_launched; this one is
 // marked clean once it is really quitting (will-quit is not emitted on a
 // Windows session end or by app.exit())
@@ -674,7 +685,14 @@ async function initializeAnalytics() {
   const appVersion = app.getVersion();
   try {
     const { createAnalytics } = await import('./modules/analytics.js');
-    analytics = createAnalytics({ store, debugLog, appVersion, isPackaged: app.isPackaged, sessionStartTime: appStartTime });
+    analytics = createAnalytics({
+      store,
+      debugLog,
+      appVersion,
+      isPackaged: app.isPackaged,
+      sessionStartTime: appStartTime,
+      getCloseProperties: () => showSession?.closeSummary?.() ?? {}
+    });
     analytics.init();
   } catch (error) {
     analytics = null;
@@ -700,6 +718,7 @@ async function initializeAnalytics() {
   // Consent and opt-out are enforced for every caller inside trackEvent.
   analytics.trackEvent('app_launched', {
     os: process.platform,
+    os_version: process.getSystemVersion?.() ?? null,
     arch: process.arch,
     electron_version: process.versions.electron,
     profile_count: profileCount,
@@ -756,6 +775,7 @@ const UPDATE_NOT_INSTALLED_MESSAGE = "The update couldn't be installed. Mx. Voic
 
 /** Tell the user an update install didn't quit; the show keeps running. */
 function notifyUpdateNotInstalled() {
+  trackEvent('update_not_installed');
   if (process.env.APP_TEST_MODE === '1') {
     // E2E seam: no native dialog. Tests read the count and the message.
     globalThis.__e2eUpdateNotInstalled = (globalThis.__e2eUpdateNotInstalled || 0) + 1;
@@ -867,14 +887,21 @@ function initializeMainProcessServices() {
     },
     debugLog
   });
-  const recoveryStore = createRecoveryStore({ fs, getRecoveryPath, getRecoveryDirectory, debugLog });
+  const recoveryStore = createRecoveryStore({
+    fs,
+    getRecoveryPath,
+    getRecoveryDirectory,
+    debugLog,
+    onUnreadable: (kind) => trackEvent('recovery_record_unreadable', { kind })
+  });
   showSession = createShowSession({
     showStore,
     recoveryStore,
     listProfiles: () => profileManager.getAvailableProfiles().map((p) => p.name),
     getCurrentProfile,
     rebuildMenu: () => appSetup.createApplicationMenu(),
-    debugLog
+    debugLog,
+    track: trackEvent
   });
   rendererGoneHandler = createRendererGoneHandler({
     showSession,
@@ -1077,7 +1104,7 @@ function setupApp() {
     await profileBackupManager.initializeProfileBackupManager({ debugLog });
     
     // Initialize auto-backup timer
-    autoBackupTimer.initializeAutoBackupTimer({ debugLog });
+    autoBackupTimer.initializeAutoBackupTimer({ debugLog, track: trackEvent });
 
     // 4.3.2 faded with the app-wide length; copy it into each profile once,
     // before any window reads a profile's value.

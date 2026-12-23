@@ -13,6 +13,8 @@ import {
 } from './profile-preference-validator.js';
 
 let debugLog = null;
+// Analytics: (name, properties) => void
+let track = null;
 let backupTimer = null;
 let currentProfile = null;
 // Bumped on every start/stop. A backup already running when the timer is
@@ -26,6 +28,7 @@ let timerGeneration = 0;
  */
 function initializeAutoBackupTimer(dependencies) {
   debugLog = dependencies.debugLog;
+  track = dependencies.track ?? null;
   
   debugLog?.info('Auto-Backup Timer initialized', { 
     module: 'auto-backup-timer', 
@@ -91,6 +94,15 @@ async function startAutoBackupTimer(profileName) {
  * @param {Object} settings - Backup settings
  * @param {number} interval - Interval in milliseconds
  */
+// Analytics must never stop the timer
+function reportBackupFailed() {
+  try {
+    track?.('backup_failed', { mode: 'auto' });
+  } catch (_error) {
+    // nothing to do: the failure itself is already logged
+  }
+}
+
 function scheduleNextBackup(profileName, settings, interval, generation = timerGeneration) {
   backupTimer = setTimeout(async () => {
     try {
@@ -117,6 +129,8 @@ function scheduleNextBackup(profileName, settings, interval, generation = timerG
           profileName,
           reason: result.reason
         });
+        // success: false is a backup that should have run and did not
+        if (result.success === false) reportBackupFailed();
       }
       
       // Schedule next backup
@@ -130,6 +144,7 @@ function scheduleNextBackup(profileName, settings, interval, generation = timerG
         profileName,
         error: error.message
       });
+      reportBackupFailed();
       
       // Continue scheduling even on error
       if (generation === timerGeneration) {

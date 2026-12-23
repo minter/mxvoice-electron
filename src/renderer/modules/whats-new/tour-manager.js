@@ -237,6 +237,16 @@ export class TourManager {
       this.currentSteps = null;
     };
 
+    // Analytics: how the tour was opened, and how far the user got when it closed
+    const trigger = markSeen ? 'auto' : 'manual';
+    const track = (name, properties) => {
+      try {
+        window.secureElectronAPI?.analytics?.trackEvent?.(name, properties);
+      } catch (_error) {
+        // analytics never affects the tour
+      }
+    };
+
     /**
      * Transition to a step: run postAction on current, preAction on target,
      * then move Driver.js. This ensures async actions complete before
@@ -381,6 +391,13 @@ export class TourManager {
               await transitionInFlight.catch(() => {});
             }
             if (effectStepIndex !== null) await this.cleanupFromStep(activeSteps, effectStepIndex);
+            track('tour_closed', {
+              tour_version: version,
+              trigger,
+              step_count: activeSteps.length,
+              last_step: currentStepIndex + 1,
+              reached_end: currentStepIndex >= activeSteps.length - 1,
+            });
             await onComplete();
             if (driverRef) driverRef.destroy();
           } finally {
@@ -408,6 +425,7 @@ export class TourManager {
     }
 
     this.activeDriver.drive();
+    track('tour_shown', { tour_version: version, trigger, step_count: activeSteps.length });
 
     // Seen once shown, not once closed: a profile switch or quit mid-tour
     // reloads the page without closing it, and the tour would show again

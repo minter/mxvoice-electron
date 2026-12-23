@@ -57,7 +57,9 @@ export function createRecoveryStore({
   getRecoveryDirectory,
   getPlayedPath = (profileName) => getRecoveryPath(profileName).replace(/\.json$/, '.played.json'),
   debugLog = null,
-  now = Date.now
+  now = Date.now,
+  // Told 'layout' or 'played' when a record is unreadable and set aside
+  onUnreadable = null
 } = {}) {
   const log = (level, message, extra) =>
     debugLog?.[level]?.(message, { module: 'recovery-store', ...extra });
@@ -112,6 +114,11 @@ export function createRecoveryStore({
           function: 'read',
           error: error.message
         });
+      }
+      try {
+        onUnreadable?.(filePath === getPlayedPath(profileName) ? 'played' : 'layout');
+      } catch (error) {
+        log('warn', 'Could not report the unreadable recovery record', { function: 'read', error: error.message });
       }
       return null;
     }

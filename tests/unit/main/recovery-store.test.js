@@ -298,3 +298,35 @@ describe('recovery store', () => {
     await expect(store.retire(name)).rejects.toThrow();
   });
 });
+
+describe('recovery store unreadable-record reports', () => {
+  it('says which record was unreadable when it sets one aside', async () => {
+    const onUnreadable = vi.fn();
+    const reporting = makeStore({ onUnreadable });
+    fs.mkdirSync(recoveryDir);
+    fs.writeFileSync(pathFor('Show'), '{ "version": 1, "layo');
+    fs.writeFileSync(pathFor('Show').replace(/\.json$/, '.played.json'), 'not json');
+
+    expect(await reporting.read('Show')).toBeNull();
+    expect(await reporting.readPlayed('Show')).toBeNull();
+
+    expect(onUnreadable.mock.calls).toEqual([['layout'], ['played']]);
+  });
+
+  it('does not report a missing record or a good one', async () => {
+    const onUnreadable = vi.fn();
+    const reporting = makeStore({ onUnreadable });
+    expect(await reporting.read('Show')).toBeNull();
+    await reporting.write('Show', { showId: 'b1', layout: LAYOUT });
+    expect(await reporting.read('Show')).not.toBeNull();
+    expect(onUnreadable).not.toHaveBeenCalled();
+  });
+
+  it('a report that throws does not change the read', async () => {
+    const reporting = makeStore({ onUnreadable: () => { throw new Error('analytics down'); } });
+    fs.mkdirSync(recoveryDir);
+    fs.writeFileSync(pathFor('Show'), '[]');
+    await expect(reporting.read('Show')).resolves.toBeNull();
+    expect(debugLog.warn).toHaveBeenCalledWith('Could not report the unreadable recovery record', expect.any(Object));
+  });
+});

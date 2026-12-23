@@ -42,6 +42,7 @@
  */
 
 import { ShowStoreError } from './show-store.js';
+import { collectLayoutStats } from './layout-stats.js';
 import {
   addShow,
   deleteShow as deleteFromDocument,
@@ -122,9 +123,20 @@ export function createShowSession({
   rebuildMenu,
   now = Date.now,
   newId,
-  debugLog
+  debugLog,
+  // Analytics: (name, properties) => void. Counts and fixed labels only
+  track = null
 }) {
   const logCtx = (fn) => ({ module: 'show-session', function: fn });
+
+  // Analytics must never break the session
+  function report(name, properties) {
+    try {
+      track?.(name, properties);
+    } catch (error) {
+      debugLog?.warn?.('Could not report a show event', { ...logCtx('report'), name, error: error?.message });
+    }
+  }
 
   let profile = null;
   let status = 'idle';
@@ -140,6 +152,9 @@ export function createShowSession({
   let handoffMarks = { layout: false, played: false };
   // Set once end() has run for this session; cleared by the next open()
   let ended = false;
+  // Analytics: whether this open has reported its layout, and the dirty flag as the session ended
+  let statsReported = false;
+  let dirtyAtEnd = null;
   // The record reported by open(), until resolveRecovery() settles it
   let pendingRecovery = null;
   // Recovery writes run one at a time, so end() can wait out the last one
@@ -202,6 +217,9 @@ export function createShowSession({
     if (visibleDirty() !== before) refreshMenu('setDirty');
   }
 
+  /** For app_closed: whether the layout on screen had unsaved changes when the session ended. */
+  const closeSummary = () => ({ unsaved_changes: dirtyAtEnd ?? visibleDirty() });
+
   const state = () => ({
     profile,
     status,
@@ -226,6 +244,8 @@ export function createShowSession({
     pendingPlayed = null;
     playedSettled = false;
     openSeq += 1;
+    statsReported = false;
+    dirtyAtEnd = null;
     setPlayed(new Map());
     droppedIds = new Set();
     setDirty(false);
@@ -240,10 +260,15 @@ export function createShowSession({
       if (myGeneration !== generation) throw new Error('superseded by a newer open', { cause: error });
       if (error instanceof ShowStoreError && error.code === 'unreadable') {
         setStatus('unreadable');
+        report('shows_file_problem', { kind: 'unreadable' });
         return { unreadable: true, generation };
       }
       setStatus('failed');
       debugLog?.error?.('Could not open the active show', { ...logCtx('open'), code: error?.code, error: error?.message });
+      report('shows_file_problem', {
+        kind: 'open_failed',
+        error_code: error instanceof ShowStoreError ? error.code : 'unknown'
+      });
       if (error instanceof ShowStoreError && FAILED_CODES.has(error.code)) {
         return { failed: true, error: error.code, generation };
       }
@@ -256,6 +281,13 @@ export function createShowSession({
 
     doc = loaded.doc;
     docUnsaved = loaded.unsaved === true;
+    // Repaired from the previous copy, or a migrated show that could not be written
+    if (loaded.source === 'recovered' || docUnsaved) {
+      report('shows_file_problem', {
+        kind: loaded.source === 'recovered' ? 'repaired_from_previous' : 'migration_not_saved',
+        saved: !docUnsaved
+      });
+    }
     pendingRecovery = record;
     pendingPlayed = playedRecord;
     playedSettled = !record && !playedRecord;
@@ -390,6 +422,18 @@ export function createShowSession({
     }
     droppedIds = new Set(ok ? dropped.map(String) : []);
     setStatus(ok ? 'ready' : 'failed');
+    if (!ok) {
+      report('shows_file_problem', { kind: 'layout_not_applied' });
+    } else {
+      // The shape of the show now on screen: at open, then after each switch,
+      // revert, import or delete. missing_songs are those no longer in the library
+      report('show_layout_stats', {
+        ...collectLayoutStats(doc),
+        missing_songs: droppedIds.size,
+        trigger: statsReported ? 'change' : 'open'
+      });
+      statsReported = true;
+    }
   }
 
   /** Whether a layout is the saved active show, as the page shows it. */
@@ -447,6 +491,7 @@ export function createShowSession({
     // loads has nothing to restore
     const keptPlayed = (handedOff || !playedSettled) && KEPT_AFTER_HANDOFF.has(reason);
     const ending = { reason, p: profile, g: generation, kept, keptPlayed, handoffDone: pendingHandoff };
+    dirtyAtEnd = visibleDirty();
     ended = true;
     fenced = true;
     return ending;
@@ -836,6 +881,7 @@ export function createShowSession({
 
   return {
     state,
+    closeSummary,
     open,
     startEmpty,
     resolveRecovery,

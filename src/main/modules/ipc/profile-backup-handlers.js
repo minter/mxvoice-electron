@@ -16,6 +16,14 @@ const { IPC } = ipcChannels;
 
 export function register(deps) {
   const { getCurrentProfile, debugLog, showSession, recoveryStore } = deps;
+  // Read at call time: analytics may be created after the handlers register
+  const track = (name, properties) => {
+    try {
+      (deps.getAnalytics?.() ?? deps.analytics)?.trackEvent?.(name, properties);
+    } catch (_error) {
+      // analytics never changes a backup's outcome
+    }
+  };
 
   // Profile Backup: Create backup
   ipcMain.handle(IPC.PROFILE_BACKUP.CREATE, async (_event) => {
@@ -48,6 +56,7 @@ export function register(deps) {
           profileName: currentProfile,
           error: result.error
         });
+        track('backup_failed', { mode: 'manual' });
       }
 
       return result;
@@ -57,6 +66,7 @@ export function register(deps) {
         function: 'profile:createBackup',
         error: error.message
       });
+      track('backup_failed', { mode: 'manual' });
       return { success: false, error: error.message };
     }
   });
@@ -179,6 +189,7 @@ export function register(deps) {
             error: error.message
           });
         }
+        track('backup_restored', { success: true });
       } else {
         debugLog?.error('Failed to restore profile backup', {
           module: 'ipc-handlers',
@@ -187,6 +198,7 @@ export function register(deps) {
           backupId,
           error: result.error
         });
+        track('backup_restored', { success: false });
         return sessionEnded ? { ...result, sessionEnded: true } : result;
       }
 
@@ -197,6 +209,7 @@ export function register(deps) {
         function: 'profile:restoreBackup',
         error: error.message
       });
+      track('backup_restored', { success: false });
       return sessionEnded
         ? { success: false, error: error.message, sessionEnded: true }
         : { success: false, error: error.message };

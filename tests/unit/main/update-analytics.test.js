@@ -67,3 +67,29 @@ describe('describeUpdateError', () => {
     expect(describeUpdateError(undefined)).toEqual({ error_code: 'unknown', stage: 'check' });
   });
 });
+
+describe('describeUpdateError without a code', () => {
+  it.each([
+    ["EPERM: operation not permitted, rename 'C:\\Users\\someone\\AppData\\pending\\app.exe'", 'EPERM'],
+    ['ENOSPC: no space left on device, write', 'ENOSPC'],
+    ['Request failed with status code 403', 'HTTP_403'],
+    ['sha512 checksum mismatch, expected abc, got def', 'CHECKSUM_MISMATCH'],
+    ['New version 4.4.1 is not signed by the application owner', 'SIGNATURE_INVALID'],
+    ['Cannot find latest.yml in the latest release artifacts', 'UPDATE_METADATA_MISSING'],
+    ['Cannot parse update info from latest.yml', 'UPDATE_METADATA_INVALID'],
+    ['Unexpected token < in JSON at position 0', 'UPDATE_METADATA_INVALID'],
+    ['No published versions on GitHub', 'NO_RELEASE_FOUND'],
+    ['Request timed out', 'TIMEOUT'],
+  ])('labels %j as %s', (message, code) => {
+    expect(describeUpdateError(error(message))).toEqual({ error_code: code, stage: 'check' });
+  });
+
+  it('never reports the message itself', () => {
+    const result = describeUpdateError(error("EPERM: operation not permitted, open 'C:\\Users\\someone\\secret.txt'"));
+    expect(JSON.stringify(result)).not.toMatch(/someone|secret/);
+  });
+
+  it('still says unknown for an error it has no label for', () => {
+    expect(describeUpdateError(error('Something else went wrong'))).toEqual({ error_code: 'unknown', stage: 'check' });
+  });
+});

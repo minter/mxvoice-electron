@@ -643,6 +643,50 @@ describe('TourManager', () => {
       document.body.removeChild(el);
     });
 
+    it('reports the tour shown and, when it closes, how far the user got', async () => {
+      const trackEvent = vi.fn();
+      window.secureElectronAPI.analytics = { trackEvent };
+      mockGetPreference.mockResolvedValue({ success: true, value: [] });
+      const el = document.createElement('div');
+      el.id = 'some-element';
+      document.body.appendChild(el);
+
+      try {
+        await manager.launchTour('4.3.0', { markSeen: true });
+        expect(trackEvent.mock.calls).toEqual([
+          ['tour_shown', { tour_version: '4.3.0', trigger: 'auto', step_count: 1 }],
+        ]);
+
+        await mockDriverFactory.mock.calls.at(-1)[0].onDestroyStarted();
+        expect(trackEvent).toHaveBeenLastCalledWith('tour_closed', {
+          tour_version: '4.3.0', trigger: 'auto', step_count: 1, last_step: 1, reached_end: true,
+        });
+
+        trackEvent.mockClear();
+        await manager.launchTour('4.3.0', { markSeen: false });
+        expect(trackEvent).toHaveBeenCalledWith('tour_shown', expect.objectContaining({ trigger: 'manual' }));
+      } finally {
+        delete window.secureElectronAPI.analytics;
+        document.body.removeChild(el);
+      }
+    });
+
+    it('a tracker that throws does not stop the tour', async () => {
+      window.secureElectronAPI.analytics = { trackEvent: () => { throw new Error('analytics down'); } };
+      const el = document.createElement('div');
+      el.id = 'some-element';
+      document.body.appendChild(el);
+
+      try {
+        await manager.launchTour('4.3.0', { markSeen: false });
+        await expect(mockDriverFactory.mock.calls.at(-1)[0].onDestroyStarted()).resolves.toBeUndefined();
+        expect(mockDriver.drive).toHaveBeenCalled();
+      } finally {
+        delete window.secureElectronAPI.analytics;
+        document.body.removeChild(el);
+      }
+    });
+
     it('does not mark the tour seen when replayed on demand', async () => {
       const el = document.createElement('div');
       el.id = 'some-element';

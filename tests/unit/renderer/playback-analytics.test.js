@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { resolvePlaybackTrigger, trackSongPlayed } from '../../../src/renderer/modules/audio/playback-analytics.js';
+import {
+  describeSoundError,
+  resolvePlaybackTrigger,
+  trackPlaybackControl,
+  trackPlaybackFailed,
+  trackSongPlayed,
+} from '../../../src/renderer/modules/audio/playback-analytics.js';
 import { recordSearch, resetSearchTracker } from '../../../src/renderer/modules/analytics/search-tracker.js';
 
 function row({ songid = '7', container = null } = {}) {
@@ -67,5 +73,62 @@ describe('trackSongPlayed', () => {
   it('is a no-op when analytics is unavailable', () => {
     globalThis.window = {};
     expect(() => trackSongPlayed('hotkey')).not.toThrow();
+  });
+});
+
+describe('describeSoundError', () => {
+  it.each([
+    [4, 'media_error_4'],
+    [2, 'media_error_2'],
+    ['Decoding audio data failed.', 'decode'],
+    ['Unable to decode audio data', 'decode'],
+    ['Failed loading audio file with status: 0.', 'file_request'],
+    ['Playback was unable to start. This is most commonly an issue on mobile devices and Chrome where playback was not within a user interaction.', 'audio_locked'],
+    ['file:///C:/Users/someone/Music/secret song.mp3 would not open', 'other'],
+    ['', 'unknown'],
+    [undefined, 'unknown'],
+    [null, 'unknown'],
+  ])('labels %j as %s', (error, label) => {
+    expect(describeSoundError(error)).toBe(label);
+  });
+});
+
+describe('trackPlaybackFailed', () => {
+  let trackEvent;
+
+  beforeEach(() => {
+    trackEvent = vi.fn();
+    globalThis.window = { secureElectronAPI: { analytics: { trackEvent } } };
+  });
+
+  it('sends the reason and where the play came from', () => {
+    trackPlaybackFailed('missing_file', { triggerMethod: 'hotkey' });
+    expect(trackEvent).toHaveBeenCalledWith('song_play_failed', { reason: 'missing_file', trigger_method: 'hotkey' });
+  });
+
+  it('sends a label for the sound error, never its text', () => {
+    trackPlaybackFailed('load_error', { triggerMethod: 'playlist', error: 'file:///C:/Users/someone/Music/secret.mp3 Decoding audio data failed.' });
+    expect(trackEvent).toHaveBeenCalledWith('song_play_failed', {
+      reason: 'load_error', trigger_method: 'playlist', error_code: 'decode',
+    });
+    expect(JSON.stringify(trackEvent.mock.calls)).not.toMatch(/someone|secret/);
+  });
+
+  it('falls back to an unknown trigger and is a no-op without analytics', () => {
+    trackPlaybackFailed('play_error');
+    expect(trackEvent).toHaveBeenCalledWith('song_play_failed', { reason: 'play_error', trigger_method: 'unknown' });
+    globalThis.window = {};
+    expect(() => trackPlaybackFailed('play_error')).not.toThrow();
+  });
+});
+
+describe('trackPlaybackControl', () => {
+  it('sends the action and is a no-op without analytics', () => {
+    const trackEvent = vi.fn();
+    globalThis.window = { secureElectronAPI: { analytics: { trackEvent } } };
+    trackPlaybackControl('stop_fade');
+    expect(trackEvent).toHaveBeenCalledWith('playback_control', { action: 'stop_fade' });
+    globalThis.window = {};
+    expect(() => trackPlaybackControl('stop')).not.toThrow();
   });
 });

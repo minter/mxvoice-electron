@@ -106,15 +106,18 @@ function reduceErrorProperties(name, properties) {
  * @param {Object} options.debugLog - debug log instance
  * @param {string} options.appVersion - current app version string
  * @param {number} [options.sessionStartTime] - epoch ms the app started, for app_closed duration
+ * @param {() => Object} [options.getCloseProperties] - extra app_closed properties, read at session end
  * @returns {Object} analytics interface
  */
-export function createAnalytics({ store, debugLog, appVersion, isPackaged, sessionStartTime = Date.now() }) {
+export function createAnalytics({ store, debugLog, appVersion, isPackaged, sessionStartTime = Date.now(), getCloseProperties = null }) {
   let client = null;
   let deviceId = null;
   let initialized = false;
   let initializationRequested = false;
   let disabled = false;
   const reportedErrors = new Set();
+  // Songs started this session, reported on app_closed
+  let songsPlayed = 0;
   let sessionEnd = null;
   // Dev builds and installs with analytics_internal_user set are tagged so the
   // project's "Internal / Test users" cohort filters them out of dashboards.
@@ -195,6 +198,7 @@ export function createAnalytics({ store, debugLog, appVersion, isPackaged, sessi
       ? reduceErrorProperties(name, properties)
       : { ...properties };
     if (shouldThrottleError(name, scrubbed)) return;
+    if (name === 'song_played') songsPlayed += 1;
 
     client.capture({
       distinctId: deviceId,
@@ -243,8 +247,18 @@ export function createAnalytics({ store, debugLog, appVersion, isPackaged, sessi
     if (sessionEnd) return sessionEnd;
     sessionEnd = (async () => {
       if (!client) return;
+      let closeProperties = {};
+      try {
+        closeProperties = getCloseProperties?.() ?? {};
+      } catch (error) {
+        debugLog.warn('Could not read the session summary', {
+          module: 'analytics', function: 'endSession', error: error.message,
+        });
+      }
       trackEvent('app_closed', {
+        ...closeProperties,
         session_duration_seconds: Math.floor((Date.now() - sessionStartTime) / 1000),
+        songs_played: songsPlayed,
       });
       try {
         await shutdown(SESSION_END_FLUSH_TIMEOUT_MS);

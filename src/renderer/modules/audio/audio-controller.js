@@ -13,6 +13,7 @@ import { getPreference } from '../preferences/profile-preference-adapter.js';
 // Import shared state
 import sharedState from '../shared-state.js';
 import { getSongActionTarget } from '../ui/song-action-target.js';
+import { trackPlaybackControl } from './playback-analytics.js';
 
 // Import debug logger
 let debugLog = null;
@@ -121,6 +122,7 @@ function stopPlaying(fadeOut = false) {
       module: 'audio-controller',
       function: 'stopPlaying'
     });
+    trackPlaybackControl(fadeOut ? 'stop_fade' : 'stop');
     if (autoplay && holdingTankMode === "playlist") {
       const np = document.querySelector('.now_playing');
       if (np) np.classList.remove('now_playing');
@@ -244,6 +246,7 @@ function pausePlaying(fadeOut = false) {
         module: 'audio-controller',
         function: 'pausePlaying'
       });
+      trackPlaybackControl(fadeOut ? 'pause_fade' : 'pause');
       showPlayButton();
 
       // Cancel animation frame to prevent memory leaks
@@ -274,6 +277,7 @@ function pausePlaying(fadeOut = false) {
         module: 'audio-controller',
         function: 'pausePlaying'
       });
+      trackPlaybackControl('resume');
       showPauseButton();
       sound.play();
       document.getElementById('song_spinner')?.classList.add('fa-spin');
@@ -387,6 +391,7 @@ function loop_on(bool) {
     function: 'loop_on',
     bool: bool
   });
+  trackPlaybackControl(bool == true ? 'loop_on' : 'loop_off');
   if (bool == true) {
     document.getElementById('loop_button')?.classList.add('active');
   } else {

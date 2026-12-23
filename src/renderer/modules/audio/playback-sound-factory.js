@@ -1,4 +1,4 @@
-function createPlaybackSound({ createHowl, source, volume, muted, debugLog, onPlay, onEnd }) {
+function createPlaybackSound({ createHowl, source, volume, muted, debugLog, onPlay, onEnd, onLoadError, onPlayError }) {
   return createHowl({
     src: source,
     volume,
@@ -15,11 +15,13 @@ function createPlaybackSound({ createHowl, source, volume, muted, debugLog, onPl
       debugLog?.error('Sound load error', {
         module: 'playback-sound-factory', function: 'onloaderror', soundId, error, src: source
       });
+      onLoadError?.call(this, error);
     },
     onplayerror: function (soundId, error) {
       debugLog?.error('Sound play error', {
         module: 'playback-sound-factory', function: 'onplayerror', soundId, error, src: source
       });
+      onPlayError?.call(this, error);
     },
     onplay: function () {
       debugLog?.info('Sound playback started', {

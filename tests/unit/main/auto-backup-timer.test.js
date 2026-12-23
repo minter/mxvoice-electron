@@ -56,6 +56,46 @@ describe('auto-backup timer', () => {
     expect(createBackupIfChanged).toHaveBeenCalledTimes(2);
   });
 
+  it('reports a backup that threw or failed, and not one that was skipped', async () => {
+    const track = vi.fn();
+    timer.initializeAutoBackupTimer({ debugLog: { info: vi.fn(), debug: vi.fn(), error: vi.fn() }, track });
+    loadProfilePreferences.mockResolvedValue({
+      backup_settings: { autoBackupEnabled: true, backupInterval: SAFE_INTERVAL }
+    });
+    createBackupIfChanged
+      .mockRejectedValueOnce(new Error('disk full'))
+      .mockResolvedValueOnce({ success: false, created: false, error: 'Invalid backup settings' })
+      .mockResolvedValueOnce({ success: true, created: false, reason: 'no changes' })
+      .mockResolvedValue({ success: true, created: true, backupId: 'backup-1' });
+
+    await timer.startAutoBackupTimer('Default User');
+    await vi.advanceTimersByTimeAsync(SAFE_INTERVAL);
+    await vi.advanceTimersByTimeAsync(SAFE_INTERVAL);
+    expect(track.mock.calls).toEqual([
+      ['backup_failed', { mode: 'auto' }],
+      ['backup_failed', { mode: 'auto' }],
+    ]);
+
+    await vi.advanceTimersByTimeAsync(SAFE_INTERVAL);
+    await vi.advanceTimersByTimeAsync(SAFE_INTERVAL);
+    expect(track).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps scheduling when the failure report itself throws', async () => {
+    timer.initializeAutoBackupTimer({
+      debugLog: { info: vi.fn(), debug: vi.fn(), error: vi.fn() },
+      track: () => { throw new Error('analytics down'); }
+    });
+    loadProfilePreferences.mockResolvedValue({
+      backup_settings: { autoBackupEnabled: true, backupInterval: SAFE_INTERVAL }
+    });
+    createBackupIfChanged.mockRejectedValue(new Error('disk full'));
+
+    await timer.startAutoBackupTimer('Default User');
+    await vi.advanceTimersByTimeAsync(SAFE_INTERVAL);
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
   it('switching profiles cancels the previous schedule', async () => {
     loadProfilePreferences.mockResolvedValue({
       backup_settings: { autoBackupEnabled: true, backupInterval: SAFE_INTERVAL }
