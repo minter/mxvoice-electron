@@ -30,6 +30,19 @@ describe('audio IPC handlers', () => {
     await expect(invoke(IPC.AUDIO.GET_DURATION, '/tmp/song.mp3')).resolves.toEqual({ success: true, duration: 42.5 });
     await expect(invoke(IPC.AUDIO.GET_METADATA, '/tmp/song.mp3')).resolves.toEqual({ success: true, data: { title: 'Song', artist: 'A, B', duration: 42.5 } });
   });
+  // Add New Song waits for this answer: a duration it can't use must not leave it hanging
+  it('returns the duration of a clip of half a second or less', async () => {
+    parseFile.mockResolvedValue({ common: {}, format: { duration: 0.2 } });
+    await expect(invoke(IPC.AUDIO.GET_DURATION, '/tmp/click.wav')).resolves.toEqual({ success: true, duration: 0.2 });
+  });
+  it.each([
+    ['is missing', () => parseFile.mockResolvedValue({ common: {}, format: {} })],
+    ['is not finite', () => parseFile.mockResolvedValue({ common: {}, format: { duration: Infinity } })],
+    ['cannot be read', () => parseFile.mockRejectedValue(new Error('unsupported'))],
+  ])('answers 0 when the duration %s', async (_case, arrange) => {
+    arrange();
+    await expect(invoke(IPC.AUDIO.GET_DURATION, '/tmp/odd.mp3')).resolves.toEqual({ success: true, duration: 0 });
+  });
   it('rejects invalid metadata and duration paths', async () => {
     await expect(invoke(IPC.AUDIO.GET_DURATION, null)).resolves.toEqual({ success: false, error: 'Invalid file path' });
     await expect(invoke(IPC.AUDIO.GET_METADATA, 42)).resolves.toEqual({ success: false, error: 'Invalid file path' });
