@@ -139,47 +139,14 @@ export function register(deps) {
       if (!filePath || typeof filePath !== 'string') {
         throw new Error('Invalid file path');
       }
-      // First attempt: music-metadata with duration calculation enabled
+      // No Howler fallback: the main process has no audio support, so a Howl
+      // never loads here. 0 means the duration is unknown.
       let durationSec = 0;
       try {
         const metadata = await parseAudioFile(filePath, { duration: true });
         durationSec = metadata?.format?.duration ? Number(metadata.format.duration) : 0;
       } catch (e) {
         debugLog?.warn('music-metadata parse failed for duration', { module: 'ipc-handlers', function: 'audio-get-duration', error: e?.message, filePath });
-      }
-
-      // Fallback: Howler (loads audio to get accurate duration)
-      if (!(durationSec > 0.5)) {
-        await new Promise((resolve) => setImmediate(resolve));
-        durationSec = await new Promise((resolve, _reject) => {
-          const sound = new Howl({ src: [filePath], html5: true, preload: true });
-          const cleanup = () => {
-            try {
-              sound.unload();
-            } catch (error) {
-              debugLog?.warn('Failed to unload Howler sound during cleanup', {
-                module: 'ipc-handlers',
-                function: 'audio-get-duration',
-                error: error?.message || 'Unknown error'
-              });
-            }
-          };
-          sound.once('load', () => {
-            try {
-              const d = Number(sound.duration());
-              cleanup();
-              resolve(isFinite(d) ? d : 0);
-            } catch (_err) {
-              cleanup();
-              resolve(0);
-            }
-          });
-          sound.once('loaderror', (_id, err) => {
-            cleanup();
-            debugLog?.warn('Howler loaderror while getting duration', { module: 'ipc-handlers', function: 'audio-get-duration', error: err, filePath });
-            resolve(0);
-          });
-        });
       }
 
       debugLog?.info('audio-get-duration result', { module: 'ipc-handlers', function: 'audio-get-duration', filePath, durationSec });

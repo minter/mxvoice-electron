@@ -706,4 +706,33 @@ test.describe('Songs - add', () => {
       }
     }
   });
+
+  test('Add New Song opens for a clip shorter than half a second', async () => {
+    // 0.2 s of 16-bit mono silence
+    const dataSize = 8820 * 2;
+    const wav = Buffer.alloc(44 + dataSize);
+    wav.write('RIFF', 0);
+    wav.writeUInt32LE(36 + dataSize, 4);
+    wav.write('WAVEfmt ', 8);
+    wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20);
+    wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(44100, 24);
+    wav.writeUInt32LE(88200, 28);
+    wav.writeUInt16LE(2, 32);
+    wav.writeUInt16LE(16, 34);
+    wav.write('data', 36);
+    wav.writeUInt32LE(dataSize, 40);
+    const clip = test.info().outputPath('click.wav');
+    fs.writeFileSync(clip, wav);
+
+    await page.evaluate((filename) => {
+      window.moduleRegistry.songManagement.startAddNewSong(filename);
+    }, clip);
+
+    await expect(page.locator('#songFormModal')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('#song-form-filename')).toHaveValue(clip);
+    await page.locator('#songFormModal .btn-close').click();
+    await expect(page.locator('#songFormModal')).not.toBeVisible();
+  });
 });
