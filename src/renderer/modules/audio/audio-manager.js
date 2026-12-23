@@ -20,7 +20,7 @@ import { handlePlaybackStarted } from './playback-start.js';
 import { completeActivePlayback, handlePlaybackCompleted } from './playback-completion.js';
 import { parseCrossfadePreference, prepareForPlaybackReplacement } from './playback-replacement.js';
 import { loadSongForPlayback } from './playback-song-loader.js';
-import { resolvePlaybackTrigger, trackSongPlayed } from './playback-analytics.js';
+import { resolvePlaybackTrigger, trackPlaybackFailed, trackSongPlayed } from './playback-analytics.js';
 import { recordPlay } from '../shows/played-counts.js';
 import { getSongActionTarget } from '../ui/song-action-target.js';
 import {
@@ -257,6 +257,7 @@ function playSongWithFilename(filename, row, song_id, options = {}) {
                 function: 'playSongWithFilename',
                 error: sourceResult.error,
               });
+              trackPlaybackFailed('bad_path', { triggerMethod: options.trigger_method });
               return;
             }
             if (!sourceResult.success) {
@@ -270,6 +271,7 @@ function playSongWithFilename(filename, row, song_id, options = {}) {
                 error: sourceResult.error
               });
               showMissingAudioFile({ title: row?.title, filename });
+              trackPlaybackFailed('missing_file', { triggerMethod: options.trigger_method });
               return;
             }
             const sound_path = sourceResult.source;
@@ -301,6 +303,7 @@ function playSongWithFilename(filename, row, song_id, options = {}) {
 
             // Howler fires play again on every resume; the night's count goes up once per start
             let counted = false;
+            let failureReported = false;
             let sound = createPlaybackSound({
               createHowl,
               source: sound_path,
@@ -310,6 +313,17 @@ function playSongWithFilename(filename, row, song_id, options = {}) {
                   .getElementById('mute_button')
                   ?.classList.contains('active') || false,
               debugLog: getDebugLog(),
+              // Howler can repeat an error for one sound; one report per sound is enough
+              onLoadError: (error) => {
+                if (failureReported) return;
+                failureReported = true;
+                trackPlaybackFailed('load_error', { triggerMethod: options.trigger_method, error });
+              },
+              onPlayError: (error) => {
+                if (failureReported) return;
+                failureReported = true;
+                trackPlaybackFailed('play_error', { triggerMethod: options.trigger_method, error });
+              },
               onPlay: function () {
                 // A loop restart (options.replay) is the play the operator already started
                 if (!counted && !options.replay) {

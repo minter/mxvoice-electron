@@ -35,4 +35,15 @@ describe('playback sound factory', () => {
     expect(debugLog.error).toHaveBeenCalledTimes(2);
     expect(debugLog.error).toHaveBeenCalledWith('Sound load error', expect.objectContaining({ src: ['bad.mp3'] }));
   });
+
+  it('passes load and playback errors on to the caller', () => {
+    let options;
+    const onLoadError = vi.fn();
+    const onPlayError = vi.fn();
+    createPlaybackSound({ createHowl: (value) => { options = value; }, source: ['bad.mp3'], onLoadError, onPlayError });
+    options.onloaderror(4, 'Decoding audio data failed.');
+    options.onplayerror(5, 'Playback was unable to start.');
+    expect(onLoadError).toHaveBeenCalledWith('Decoding audio data failed.');
+    expect(onPlayError).toHaveBeenCalledWith('Playback was unable to start.');
+  });
 });

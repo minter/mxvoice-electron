@@ -189,3 +189,55 @@ describe('profile backup IPC handlers', () => {
     });
   });
 });
+
+describe('profile backup analytics', () => {
+  const trackEvent = vi.fn();
+
+  beforeEach(() => {
+    trackEvent.mockClear();
+    register({
+      getCurrentProfile: () => activeProfile, debugLog, showSession, recoveryStore,
+      getAnalytics: () => ({ trackEvent })
+    });
+  });
+
+  it('reports a manual backup that failed or threw, and not one that worked', async () => {
+    backup.createBackup.mockResolvedValueOnce({ success: true, backupId: 'backup-1' });
+    await invoke('profile:createBackup');
+    expect(trackEvent).not.toHaveBeenCalled();
+
+    backup.createBackup.mockResolvedValueOnce({ success: false, error: 'disk full' });
+    await invoke('profile:createBackup');
+    backup.createBackup.mockRejectedValueOnce(new Error('disk unavailable'));
+    await invoke('profile:createBackup');
+
+    expect(trackEvent.mock.calls).toEqual([
+      ['backup_failed', { mode: 'manual' }],
+      ['backup_failed', { mode: 'manual' }],
+    ]);
+  });
+
+  it('reports each restore and whether it worked', async () => {
+    backup.restoreBackup.mockResolvedValueOnce({ success: true });
+    await invoke('profile:restoreBackup', 'backup-1');
+    backup.restoreBackup.mockResolvedValueOnce({ success: false, error: 'bad archive' });
+    await invoke('profile:restoreBackup', 'backup-1');
+    backup.restoreBackup.mockRejectedValueOnce(new Error('disk unavailable'));
+    await invoke('profile:restoreBackup', 'backup-1');
+
+    expect(trackEvent.mock.calls).toEqual([
+      ['backup_restored', { success: true }],
+      ['backup_restored', { success: false }],
+      ['backup_restored', { success: false }],
+    ]);
+  });
+
+  it('an analytics failure never changes the result', async () => {
+    register({
+      getCurrentProfile: () => activeProfile, debugLog, showSession, recoveryStore,
+      analytics: { trackEvent: () => { throw new Error('analytics down'); } }
+    });
+    backup.createBackup.mockResolvedValueOnce({ success: false, error: 'disk full' });
+    await expect(invoke('profile:createBackup')).resolves.toEqual({ success: false, error: 'disk full' });
+  });
+});

@@ -66,6 +66,13 @@ Vanilla JS + Bootstrap 5 renderer, no bundler. Native ES modules loaded via `<sc
 - **Prerelease builds** — controlled by `EP_PRE_RELEASE` env var and per-profile `prerelease_updates` preference. The updater reads the global store's copy (it is set up before any profile opens), so `prerelease-preference.js` copies the profile's value there whenever a profile opens, at launch and on a switch. 4.3.2 only copied it on a Preferences save, from whichever profile saved last.
 - **Version prereleases as `X.Y.Z-beta.N`, never `-pre.N`** — installs with prereleases enabled are pinned to electron-updater's `beta` channel (`src/main/modules/update-channel.js`), which offers the newest stable *or* beta release. Any other prerelease id (e.g. `pre`) is a custom channel that only sees its own releases, which stranded `-pre` installs away from stable releases.
 
+## Analytics
+
+- **Anonymous, consent-gated** — `src/main/modules/analytics.js` (PostHog) is the one sink; `trackEvent` enforces consent and opt-out for main and renderer callers, and is off in dev/test unless `ANALYTICS_ENABLED=1`. The renderer sends through `secureElectronAPI.analytics.trackEvent`.
+- **Counts and fixed labels only** — never a song title, search text, file name or path, profile, show or tab name, song id, or raw error message. Reduce an error to a label first (`describeUpdateError`, `describeSoundError`).
+- **Tracking never changes behaviour** — a tracker that throws must not break the feature; modules created before analytics exists take a `track` callback (`trackEvent` in `index-modular.js`).
+- **Problem signals** — `song_play_failed`, `library_open_failed`, `shows_file_problem`, `recovery_record_unreadable`, `backup_failed`, `backup_restored`, `update_failed`, `update_not_installed`, plus `previous_exit` on `app_launched` and the process-gone events (see Exit marker). **Usage** — `playback_control`, `show_layout_stats` (also carries `missing_songs`), `tour_shown` / `tour_closed`, and `songs_played` / `unsaved_changes` on `app_closed`.
+
 ## Adding New Modules
 
 1. Create module in `src/renderer/modules/<name>/index.js` with `export default`

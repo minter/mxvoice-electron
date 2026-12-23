@@ -28,6 +28,17 @@ const debugLog = initializeMainDebugLog({ store });
 
 let dbInstance = null;
 
+// For analytics: 'replaced' when an existing library file would not open and
+// a new one took its place, 'failed' when no library could be opened
+let openProblem = null;
+
+/** The problem the last library open hit, read once. */
+function takeOpenProblem() {
+  const problem = openProblem;
+  openProblem = null;
+  return problem;
+}
+
 function isTestDatabaseFallbackAllowed(env = process.env) {
   return env.APP_TEST_MODE === '1' || !!env.E2E_USER_DATA_DIR || !!env.APP_TEST_USER_DATA_DIR;
 }
@@ -151,6 +162,7 @@ async function initializeMainDatabase() {
         debugLog?.info('Successfully opened existing database in file mode', { module: 'database-setup', function: 'initializeMainDatabase' });
       } catch (error) {
         debugLog?.warn('Failed to open existing database, creating new one:', { module: 'database-setup', function: 'initializeMainDatabase', error: error.message });
+        openProblem = 'replaced';
         
         // Create backup of problematic file
         const backupPath = `${dbPath}.backup-${Date.now()}`;
@@ -206,6 +218,7 @@ async function initializeMainDatabase() {
 
     const allowInMemoryFallback = isTestDatabaseFallbackAllowed();
     if (!allowInMemoryFallback) {
+      openProblem = 'failed';
       throw new Error(`Unable to open the persistent library database: ${error.message}`, { cause: error });
     }
 
@@ -414,6 +427,7 @@ function getMainDatabase() {
 
 export {
   initializeMainDatabase,
+  takeOpenProblem,
   ensureAutoincrementIds,
   getMainDatabase,
   isTestDatabaseFallbackAllowed

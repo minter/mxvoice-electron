@@ -90,14 +90,14 @@ function fakeRecoveryStore(clock) {
   };
 }
 
-function setup({ doc = makeDoc(), loadError = null, profile = 'Alice', profiles = ['Alice'], showStore: realStore } = {}) {
+function setup({ doc = makeDoc(), loadError = null, profile = 'Alice', profiles = ['Alice'], showStore: realStore, loaded = {}, track = vi.fn() } = {}) {
   const clock = { t: T0, now: () => clock.t };
   const current = { profile };
   const recoveryStore = fakeRecoveryStore(clock);
   const showStore = realStore ?? {
     load: vi.fn(async () => {
       if (loadError) throw loadError;
-      return { doc, source: 'shows' };
+      return { doc, source: 'shows', ...loaded };
     }),
     resetUnreadable: vi.fn(async () => ({ doc: makeDoc(normalizeLayout(null)) })),
     peek: vi.fn(),
@@ -115,8 +115,9 @@ function setup({ doc = makeDoc(), loadError = null, profile = 'Alice', profiles 
     now: clock.now,
     newId: () => (++idCount === 1 ? 'new-id' : `new-id-${idCount}`),
     debugLog,
+    track,
   });
-  return { session, showStore, recoveryStore, rebuildMenu, clock, current, doc, debugLog };
+  return { session, showStore, recoveryStore, rebuildMenu, clock, current, doc, debugLog, track };
 }
 
 async function openReady(ctx) {
@@ -2167,5 +2168,141 @@ describe('opening after a migration that could not be saved', () => {
     const opened = await ctx.session.open();
     expect(opened).toMatchObject({ failed: true, error: 'version' });
     expect(ctx.session.state().status).toBe('failed');
+  });
+});
+
+describe('show session analytics', () => {
+  const events = (ctx, name) => ctx.track.mock.calls.filter(([event]) => event === name).map(([, props]) => props);
+
+  it('reports the shape of the show once it is on screen, with the songs that were missing', async () => {
+    const ctx = setup();
+    const opened = await ctx.session.open();
+    expect(ctx.track).not.toHaveBeenCalled();
+
+    ctx.session.reportReady(opened.generation, true, { droppedIds: ['41', '42'] });
+
+    expect(events(ctx, 'show_layout_stats')).toEqual([{
+      show_count: 1,
+      colored_show_count: 0,
+      hotkey_tabs_used: 1,
+      hotkeys_assigned: 1,
+      holding_tank_tabs_used: 1,
+      holding_tank_songs: 1,
+      named_tabs: 0,
+      missing_songs: 2,
+      trigger: 'open',
+    }]);
+  });
+
+  it('reports again, as a change, when another show is loaded', async () => {
+    const ctx = setup({ doc: twoShowDoc() });
+    await openReady(ctx);
+    const other = ctx.session.state().doc.shows.find((show) => show.id !== ctx.session.state().doc.activeShowId);
+
+    const switched = await ctx.session.activate(other.id);
+    ctx.session.reportReady(switched.generation, true);
+
+    expect(events(ctx, 'show_layout_stats').map((props) => props.trigger)).toEqual(['open', 'change']);
+  });
+
+  it('a new open starts again from "open"', async () => {
+    const ctx = setup();
+    await openReady(ctx);
+    await ctx.session.end('switch');
+    await openReady(ctx);
+    expect(events(ctx, 'show_layout_stats').map((props) => props.trigger)).toEqual(['open', 'open']);
+  });
+
+  it('reports a layout the page could not apply, and no stats for it', async () => {
+    const ctx = setup();
+    const opened = await ctx.session.open();
+    ctx.session.reportReady(opened.generation, false);
+    expect(ctx.track.mock.calls).toEqual([['shows_file_problem', { kind: 'layout_not_applied' }]]);
+  });
+
+  it('reports an unreadable shows file', async () => {
+    const ctx = setup({ loadError: new ShowStoreError('unreadable', 'both copies are bad') });
+    await ctx.session.open();
+    expect(ctx.track.mock.calls).toEqual([['shows_file_problem', { kind: 'unreadable' }]]);
+  });
+
+  it('reports a shows file that failed to open, by its code only', async () => {
+    const ctx = setup({ loadError: new ShowStoreError('version', 'written by a newer build at /Users/someone/shows.json') });
+    await ctx.session.open();
+    expect(ctx.track.mock.calls).toEqual([['shows_file_problem', { kind: 'open_failed', error_code: 'version' }]]);
+  });
+
+  it('reports a shows file repaired from the previous copy', async () => {
+    const ctx = setup({ loaded: { source: 'recovered', notice: 'repaired' } });
+    await ctx.session.open();
+    expect(events(ctx, 'shows_file_problem')).toEqual([{ kind: 'repaired_from_previous', saved: true }]);
+  });
+
+  it('reports a migrated show that could not be saved', async () => {
+    const ctx = setup({ loaded: { source: 'migrated-state', unsaved: true, notice: 'not saved' } });
+    await ctx.session.open();
+    expect(events(ctx, 'shows_file_problem')).toEqual([{ kind: 'migration_not_saved', saved: false }]);
+  });
+
+  it('an ordinary open reports no problem', async () => {
+    const ctx = setup();
+    await openReady(ctx);
+    expect(events(ctx, 'shows_file_problem')).toEqual([]);
+  });
+
+  it('a tracker that throws never breaks the session', async () => {
+    const ctx = setup({ track: vi.fn(() => { throw new Error('analytics down'); }) });
+    await openReady(ctx);
+    expect(ctx.session.state().status).toBe('ready');
+    expect(ctx.debugLog.warn).toHaveBeenCalledWith('Could not report a show event', expect.any(Object));
+  });
+
+  it('works with no tracker at all', async () => {
+    const ctx = setup({ track: null });
+    await openReady(ctx);
+    expect(ctx.session.state().status).toBe('ready');
+  });
+});
+
+describe('show session closeSummary', () => {
+  it('says whether the layout on screen has unsaved changes', async () => {
+    const ctx = setup();
+    await openReady(ctx);
+    expect(ctx.session.closeSummary()).toEqual({ unsaved_changes: false });
+
+    await ctx.session.saveRecovery(layoutWith(8));
+    expect(ctx.session.closeSummary()).toEqual({ unsaved_changes: true });
+  });
+
+  it('remembers the answer after the session ends, which is when app_closed is sent', async () => {
+    const ctx = setup();
+    await openReady(ctx);
+    await ctx.session.saveRecovery(layoutWith(8));
+
+    await ctx.session.end('clean-exit');
+
+    expect(ctx.session.state().dirty).toBe(false);
+    expect(ctx.session.closeSummary()).toEqual({ unsaved_changes: true });
+  });
+
+  it('remembers it across a synchronous Windows session end', async () => {
+    const ctx = setup();
+    await openReady(ctx);
+    await ctx.session.saveRecovery(layoutWith(8));
+    ctx.session.endForShutdown();
+    expect(ctx.session.closeSummary()).toEqual({ unsaved_changes: true });
+  });
+
+  it('starts clean again on the next open', async () => {
+    const ctx = setup();
+    await openReady(ctx);
+    await ctx.session.saveRecovery(layoutWith(8));
+    await ctx.session.end('switch');
+    await openReady(ctx);
+    expect(ctx.session.closeSummary()).toEqual({ unsaved_changes: false });
+  });
+
+  it('is false before any show has opened', () => {
+    expect(setup().session.closeSummary()).toEqual({ unsaved_changes: false });
   });
 });

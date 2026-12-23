@@ -392,6 +392,40 @@ describe('analytics module', () => {
       expect(mockCapture.mock.invocationCallOrder[0]).toBeLessThan(mockShutdown.mock.invocationCallOrder[0]);
     });
 
+    it('reports how many songs were played and the session summary on app_closed', async () => {
+      const analytics = createAnalytics({
+        store: mockStore, debugLog: mockDebugLog, appVersion: '1.0.0', isPackaged: true,
+        getCloseProperties: () => ({ unsaved_changes: true }),
+      });
+      analytics.init();
+      analytics.trackEvent('song_played', { trigger_method: 'hotkey' });
+      analytics.trackEvent('song_played', { trigger_method: 'search_result' });
+      analytics.trackEvent('search_performed', { result_count: 2 });
+
+      await analytics.endSession();
+
+      expect(mockCapture).toHaveBeenLastCalledWith(expect.objectContaining({
+        event: 'app_closed',
+        properties: expect.objectContaining({ songs_played: 2, unsaved_changes: true }),
+      }));
+    });
+
+    it('still sends app_closed when the session summary cannot be read', async () => {
+      const analytics = createAnalytics({
+        store: mockStore, debugLog: mockDebugLog, appVersion: '1.0.0', isPackaged: true,
+        getCloseProperties: () => { throw new Error('session gone'); },
+      });
+      analytics.init();
+
+      await analytics.endSession();
+
+      expect(mockCapture).toHaveBeenCalledWith(expect.objectContaining({
+        event: 'app_closed',
+        properties: expect.objectContaining({ songs_played: 0 }),
+      }));
+      expect(mockDebugLog.warn).toHaveBeenCalledWith('Could not read the session summary', expect.any(Object));
+    });
+
     it('caps the final flush so an offline exit or profile switch cannot stall for 30s', async () => {
       const analytics = createAnalytics({ store: mockStore, debugLog: mockDebugLog, appVersion: '1.0.0', isPackaged: true });
       analytics.init();
