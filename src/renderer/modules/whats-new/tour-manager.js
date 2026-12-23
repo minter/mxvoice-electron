@@ -36,15 +36,19 @@ export class TourManager {
     this._transitioning = false;
   }
 
-  getTourForVersion(version) {
+  /**
+   * The key of the tour an app version shows, or null. A patch release without
+   * a tour of its own shares its major.minor's, so the key can differ from the
+   * version. `tours_seen` holds these keys: a shared tour is shown only once.
+   */
+  getTourKeyForVersion(version) {
     if (!version) return null;
 
-    const exactTour = this.tourData.tours[version];
-    if (exactTour) return exactTour;
+    if (this.tourData.tours[version]) return version;
 
     const baseVersion = String(version).split('-')[0];
     if (baseVersion && baseVersion !== version) {
-      return this.tourData.tours[baseVersion] || null;
+      return this.tourData.tours[baseVersion] ? baseVersion : null;
     }
 
     const requested = parseVersion(baseVersion);
@@ -56,10 +60,15 @@ export class TourManager {
       .sort((a, b) => parseVersion(b[0]).patch - parseVersion(a[0]).patch);
 
     if (compatibleTours.length > 0) {
-      return compatibleTours[0][1];
+      return compatibleTours[0][0];
     }
 
     return null;
+  }
+
+  getTourForVersion(version) {
+    const key = this.getTourKeyForVersion(version);
+    return key ? this.tourData.tours[key] : null;
   }
 
   async getAppVersion() {
@@ -72,19 +81,19 @@ export class TourManager {
     if (window.electronTest?.isE2E) return false;
 
     const version = await this.getAppVersion();
-    const tour = this.getTourForVersion(version);
-    if (!tour) return false;
+    const tourKey = this.getTourKeyForVersion(version);
+    if (!tourKey) return false;
 
     const toursSeen = unwrap(await window.secureElectronAPI.profile.getPreference('tours_seen'));
     const seen = Array.isArray(toursSeen) ? toursSeen : [];
-    return !seen.includes(version);
+    return !seen.includes(tourKey);
   }
 
-  async markTourSeen(version) {
+  async markTourSeen(tourKey) {
     const toursSeen = unwrap(await window.secureElectronAPI.profile.getPreference('tours_seen'));
     const seen = Array.isArray(toursSeen) ? toursSeen : [];
-    if (!seen.includes(version)) {
-      seen.push(version);
+    if (!seen.includes(tourKey)) {
+      seen.push(tourKey);
     }
     await window.secureElectronAPI.profile.setPreference('tours_seen', seen);
   }
@@ -217,7 +226,7 @@ export class TourManager {
         module: 'whats-new',
         function: 'launchTour',
       });
-      if (markSeen) await this.markTourSeen(version);
+      if (markSeen) await this.markTourSeen(this.getTourKeyForVersion(version));
       return;
     }
 
@@ -429,6 +438,6 @@ export class TourManager {
 
     // Seen once shown, not once closed: a profile switch or quit mid-tour
     // reloads the page without closing it, and the tour would show again
-    if (markSeen) await this.markTourSeen(version);
+    if (markSeen) await this.markTourSeen(this.getTourKeyForVersion(version));
   }
 }

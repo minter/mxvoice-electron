@@ -207,6 +207,22 @@ describe('TourManager', () => {
       const result = await manager.shouldAutoTrigger();
       expect(result).toBe(true);
     });
+
+    it('does not replay the tour on a patch release that shares it', async () => {
+      mockGetVersion.mockResolvedValue('4.3.1');
+      mockGetPreference.mockResolvedValue(['4.3.0']);
+      expect(await manager.shouldAutoTrigger()).toBe(false);
+    });
+
+    it("shows a patch release's own tour to a profile that saw the earlier one", async () => {
+      const step = { title: 'New', description: 'New in 4.3.2' };
+      const patched = new TourManager({
+        tours: { ...sampleTours.tours, '4.3.2': { title: "What's New in 4.3.2", steps: [step] } },
+      });
+      mockGetVersion.mockResolvedValue('4.3.2');
+      mockGetPreference.mockResolvedValue(['4.3.0']);
+      expect(await patched.shouldAutoTrigger()).toBe(true);
+    });
   });
 
   describe('markTourSeen', () => {
@@ -638,6 +654,19 @@ describe('TourManager', () => {
 
       expect(mockDriver.drive).toHaveBeenCalled();
       expect(mockDriver.destroy).not.toHaveBeenCalled();
+      expect(mockSetPreference).toHaveBeenCalledWith('tours_seen', ['4.3.0']);
+
+      document.body.removeChild(el);
+    });
+
+    it('marks the tour seen by its own key when a patch release shows it', async () => {
+      mockGetPreference.mockResolvedValue({ success: true, value: [] });
+      const el = document.createElement('div');
+      el.id = 'some-element';
+      document.body.appendChild(el);
+
+      await manager.launchTour('4.3.1', { markSeen: true });
+
       expect(mockSetPreference).toHaveBeenCalledWith('tours_seen', ['4.3.0']);
 
       document.body.removeChild(el);
