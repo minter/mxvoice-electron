@@ -196,8 +196,6 @@ export async function saveNewSong(event) {
     if (secureUtilities.generateId) {
       const uuidResult = await secureUtilities.generateId();
       uuid = uuidResult?.success && uuidResult?.data ? uuidResult.data : Date.now().toString();
-    } else if (typeof uuidv4 === 'function') {
-      uuid = uuidv4();
     } else {
       uuid = Date.now().toString();
     }

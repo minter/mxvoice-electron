@@ -462,37 +462,6 @@ let dbModule; // Lazy-loaded database module
 let audioInstances = new Map(); // Track audio instances in main process
 const updateState = { downloaded: false, userApprovedInstall: false };
 
-// Enable live reload (only in development)
-// Use dynamic import for electron-util to avoid CommonJS module issues
-import('electron-util').then(electronUtil => {
-  if (electronUtil.is && electronUtil.is.development) {
-    // Use dynamic import for electron-reload to avoid ES6 module issues
-    import('electron-reload').then(electronReload => {
-      try {
-        electronReload.default(__dirname);
-        debugLog.info('Electron reload enabled for development', { 
-          function: "electron-reload setup" 
-        });
-      } catch (error) {
-        debugLog.warn('Electron reload failed', { 
-          function: "electron-reload setup",
-          error: error.message 
-        });
-      }
-    }).catch(error => {
-      debugLog.warn('Could not load electron-reload', { 
-        function: "electron-reload import",
-        error: error.message 
-      });
-    });
-  }
-}).catch(error => {
-  debugLog.warn('Could not load electron-util', { 
-    function: "electron-util import",
-    error: error.message 
-  });
-});
-
 // Initialize database
 async function initializeMainDatabaseWrapper() {
   try {

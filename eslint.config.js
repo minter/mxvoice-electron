@@ -19,7 +19,6 @@ export default [
         Mousetrap: 'readonly',
         WaveSurfer: 'readonly',
         categories: 'writable',
-        uuidv4: 'readonly',
         customConfirm: 'readonly',
         customPrompt: 'readonly',
         path: 'readonly',

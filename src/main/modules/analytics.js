@@ -9,7 +9,7 @@
 
 import os from 'os';
 import { PostHog } from 'posthog-node';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 
 // PostHog project API key (client-side keys are public by design)
 const POSTHOG_API_KEY = 'phc_qJdKChSMdVxUjNJZyx7dnTaeti64Vd2F5R2rvM8iDXkH';
@@ -162,7 +162,7 @@ export function createAnalytics({ store, debugLog, appVersion, isPackaged, sessi
     // Get or create device ID
     deviceId = store.get('analytics_device_id');
     if (!deviceId) {
-      deviceId = uuidv4();
+      deviceId = randomUUID();
       store.set('analytics_device_id', deviceId);
     }
 
