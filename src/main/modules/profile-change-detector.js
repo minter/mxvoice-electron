@@ -1,3 +1,5 @@
+import { isAtomicTempFile } from './atomic-json-file.js';
+
 function createProfileChangeDetector({ fs, path, crypto, getProfileDirectory, pathExists, readMetadata, getDebugLog }) {
   async function calculateHash(profileName) {
     try {
@@ -10,6 +12,7 @@ function createProfileChangeDetector({ fs, path, crypto, getProfileDirectory, pa
         entries.sort((a, b) => a.name.localeCompare(b.name));
         for (const entry of entries) {
           if (entry.name.startsWith('.') || entry.name.includes('backup')) continue;
+          if (isAtomicTempFile(entry.name)) continue;
           const entryPath = path.join(directory, entry.name);
           if (entry.isDirectory()) await hashDirectory(entryPath);
           else {

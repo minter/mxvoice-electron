@@ -16,6 +16,21 @@ const TRANSIENT_RENAME_CODES = new Set(['EPERM', 'EBUSY', 'EACCES']);
 
 let tempCounter = 0;
 
+// The temp names writeJsonAtomic uses: `<file>.tmp-<pid>-<n>`, and that plus `.prev`
+const TEMP_FILE_PATTERN = /\.tmp-\d+-\d+(\.prev)?$/;
+
+/**
+ * Whether a file name is a writeJsonAtomic temp file. One can vanish at any
+ * moment (it is renamed into place), so code that walks a live directory must
+ * skip it.
+ *
+ * @param {string} name
+ * @returns {boolean}
+ */
+export function isAtomicTempFile(name) {
+  return TEMP_FILE_PATTERN.test(name);
+}
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**

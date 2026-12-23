@@ -1,3 +1,5 @@
+import { isAtomicTempFile } from './atomic-json-file.js';
+
 function createBackupFileOperations({ fs, path }) {
   async function copyDirectory(source, destination) {
     await fs.promises.mkdir(destination, { recursive: true });
@@ -6,7 +8,19 @@ function createBackupFileOperations({ fs, path }) {
       const sourcePath = path.join(source, entry.name);
       const destinationPath = path.join(destination, entry.name);
       if (entry.isDirectory()) await copyDirectory(sourcePath, destinationPath);
-      else await fs.promises.copyFile(sourcePath, destinationPath);
+      // A save in progress: its temp file may be renamed away before the copy
+      else if (!isAtomicTempFile(entry.name)) await fs.promises.copyFile(sourcePath, destinationPath);
+    }
+  }
+
+  /** Copy into a new directory, leaving nothing behind if the copy fails. */
+  async function copyToNewDirectory(source, destination) {
+    try {
+      await copyDirectory(source, destination);
+    } catch (error) {
+      // Best effort; the copy's own error is the one to report
+      await removeDirectory(destination).catch(() => {});
+      throw error;
     }
   }
 
@@ -14,7 +28,7 @@ function createBackupFileOperations({ fs, path }) {
     return fs.promises.rm(directory, { recursive: true, force: true });
   }
 
-  return { copyDirectory, removeDirectory };
+  return { copyDirectory, copyToNewDirectory, removeDirectory };
 }
 
 export { createBackupFileOperations };

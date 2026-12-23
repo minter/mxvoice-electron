@@ -118,6 +118,60 @@ describe('profile backup manager orchestration', () => {
       .resolves.toBe('{"tab":"live"}');
   });
 
+  it('leaves out the temp files of a save in progress', async () => {
+    const temps = ['shows.json.tmp-4242-7', 'shows.json.tmp-4242-7.prev'];
+    for (const name of temps) await fs.promises.writeFile(path.join(profileDirectory, name), '{"half":');
+    try {
+      const created = await manager.createBackup(profileName);
+      expect(created.success).toBe(true);
+      const copied = await fs.promises.readdir(path.join(manager.getBackupDirectory(profileName), created.backupId));
+      expect(copied).toContain('state.json');
+      expect(copied.filter((name) => name.includes('.tmp-'))).toEqual([]);
+    } finally {
+      for (const name of temps) await fs.promises.rm(path.join(profileDirectory, name), { force: true });
+    }
+  });
+
+  it.each([
+    ['a backup', () => manager.createBackup(profileName)],
+    ['the pre-restore backup', async () => {
+      const { backups } = await manager.listBackups(profileName);
+      return manager.restoreBackup(profileName, backups.find((b) => b.id.startsWith('backup-')).id);
+    }],
+  ])('removes the partial folder when copying %s fails, and keeps the profile', async (_label, run) => {
+    await manager.createBackup(profileName);
+    const backupDirectory = manager.getBackupDirectory(profileName);
+    const foldersBefore = (await fs.promises.readdir(backupDirectory)).sort();
+    const listedBefore = (await manager.listBackups(profileName)).backups.map((b) => b.id);
+    const live = await fs.promises.readFile(path.join(profileDirectory, 'state.json'), 'utf8');
+
+    const copyFile = vi.spyOn(fs.promises, 'copyFile').mockRejectedValue(new Error('disk full'));
+    let result;
+    try {
+      result = await run();
+    } finally {
+      copyFile.mockRestore();
+    }
+
+    expect(result).toMatchObject({ success: false, error: 'disk full' });
+    expect((await fs.promises.readdir(backupDirectory)).sort()).toEqual(foldersBefore);
+    expect((await manager.listBackups(profileName)).backups.map((b) => b.id)).toEqual(listedBefore);
+    await expect(fs.promises.readFile(path.join(profileDirectory, 'state.json'), 'utf8')).resolves.toBe(live);
+  });
+
+  it('does not count a save in progress as a profile change', async () => {
+    await manager.createBackup(profileName);
+    const temp = path.join(profileDirectory, 'shows.json.tmp-4242-8');
+    await fs.promises.writeFile(temp, '{"half":');
+    try {
+      await expect(manager.createBackupIfChanged(profileName, {
+        autoBackupEnabled: true, backupInterval: 1800000, maxBackupCount: 25, maxBackupAge: 2592000000
+      })).resolves.toMatchObject({ success: true, created: false });
+    } finally {
+      await fs.promises.rm(temp, { force: true });
+    }
+  });
+
   it('reports missing profiles and backup IDs without throwing', async () => {
     await expect(manager.createBackup('Missing Profile')).resolves.toEqual({
       success: false, error: 'Profile directory does not exist'
