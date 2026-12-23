@@ -23,9 +23,10 @@ vi.mock('posthog-node', () => ({
   PostHog: vi.fn(function () { return mockPostHogInstance; }),
 }));
 
-// Mock uuid
-vi.mock('uuid', () => ({
-  v4: vi.fn(() => 'test-uuid-1234'),
+// A fixed device id
+vi.mock('node:crypto', async (importOriginal) => ({
+  ...(await importOriginal()),
+  randomUUID: vi.fn(() => 'test-uuid-1234'),
 }));
 
 // In-memory store

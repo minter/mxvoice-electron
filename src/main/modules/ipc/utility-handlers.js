@@ -5,7 +5,7 @@
 
 import electron from 'electron';
 const { ipcMain } = electron;
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 import { isSupportedAudioFile } from '../file-utils.js';
 import ipcChannels from '../../../shared/ipc-channels.cjs';
 const { IPC } = ipcChannels;
@@ -16,7 +16,7 @@ export function register(deps) {
   // Utility functions for secure API
   ipcMain.handle(IPC.UTILITY.GENERATE_ID, async () => {
     try {
-      return { success: true, data: uuidv4() };
+      return { success: true, data: randomUUID() };
     } catch (error) {
       debugLog?.error('Generate ID error:', { module: 'ipc-handlers', function: 'generate-id', error: error.message });
       return { success: false, error: error.message };

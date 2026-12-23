@@ -3,7 +3,7 @@ import path from "path";
 import Store from "electron-store";
 import fs from "fs";
 import os from "os";
-import { v4 as uuidv4 } from "uuid";
+import { randomUUID } from "node:crypto";
 import { fileURLToPath } from 'url';
 
 // Get __dirname equivalent for ES6 modules
@@ -299,7 +299,7 @@ function generateDuration() {
 function generateFilename(artist, title) {
   const cleanArtist = artist.replace(/[^a-zA-Z0-9]/g, "").substring(0, 20);
   const cleanTitle = title.replace(/[^a-zA-Z0-9]/g, "").substring(0, 30);
-  const uuid = uuidv4();
+  const uuid = randomUUID();
   return `${cleanArtist}-${cleanTitle}-${uuid}.mp3`;
 }
 
