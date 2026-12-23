@@ -1,5 +1,5 @@
 import { _electron as electron, test, expect } from '@playwright/test';
-import { launchSeededApp, closeApp, clearModalBackdrop } from '../../../utils/seeded-launch.js';
+import { launchSeededApp, closeApp, clearModalBackdrop, waitForAppReady } from '../../../utils/seeded-launch.js';
 
 test.describe('Theme Management - basic', () => {
   let app; let page;
@@ -7,15 +7,7 @@ test.describe('Theme Management - basic', () => {
   test.beforeAll(async () => {
     ({ app, page } = await launchSeededApp(electron, 'theme-management'));
 
-    await app.evaluate(async ({ BrowserWindow }) => {
-      const win = BrowserWindow.getAllWindows()[0];
-      win.show();
-      if (win.isMinimized()) win.restore();
-      win.focus();
-    });
-    await page.bringToFront();
-    await page.waitForLoadState('domcontentloaded');
-    await page.waitForFunction(() => !!window.moduleRegistry, { timeout: 15000 });
+    await waitForAppReady(page, app);
   });
 
   test.afterAll(async () => {
@@ -121,8 +113,7 @@ test.describe('Theme Management - basic', () => {
       
       // Refresh the page
       await page.reload();
-      await page.waitForLoadState('domcontentloaded');
-      await page.waitForFunction(() => !!window.moduleRegistry, { timeout: 15000 });
+      await waitForAppReady(page, app);
 
       const themeAfterReload = await body.getAttribute('data-theme') ||
                               await body.getAttribute('class') ||
@@ -426,8 +417,7 @@ test.describe('Theme Management - basic', () => {
     
     // Reload the page
     await page.reload();
-    await page.waitForLoadState('domcontentloaded');
-    await page.waitForFunction(() => !!window.moduleRegistry, { timeout: 15000 });
+    await waitForAppReady(page, app);
 
     // Check if theme persisted
     const themeAfterReload = await body.getAttribute('data-theme') || 
