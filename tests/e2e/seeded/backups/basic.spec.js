@@ -1,5 +1,5 @@
 import { _electron as electron, test, expect } from '@playwright/test';
-import { launchSeededApp, closeApp } from '../../../utils/seeded-launch.js';
+import { launchSeededApp, closeApp, waitForAppReady } from '../../../utils/seeded-launch.js';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -86,16 +86,9 @@ test.describe('Profile Backups - basic', () => {
     }
     fs.mkdirSync(backupDir, { recursive: true });
 
-    // Ensure window is visible and focused
-    await app.evaluate(async ({ BrowserWindow }) => {
-      const win = BrowserWindow.getAllWindows()[0];
-      win.show();
-      if (win.isMinimized()) win.restore();
-      win.focus();
-    });
-    await page.bringToFront();
-    await page.waitForLoadState('domcontentloaded');
-    await page.waitForFunction(() => !!window.moduleRegistry, { timeout: 15000 });
+    // Not just moduleRegistry: the backup menu listeners are attached later in
+    // startup, and a menu event sent before then is lost
+    await waitForAppReady(page, app);
   });
 
   test.beforeEach(async () => {

@@ -264,7 +264,7 @@ async function createBackup(profileName, options = {}) {
     });
     
     // Copy profile directory to backup location
-    await copyDirectoryRecursive(profileDir, backupPath);
+    await backupFiles.copyToNewDirectory(profileDir, backupPath);
     
     // Calculate backup size and file count
     const { size, fileCount } = await calculateBackupSize(backupPath);
@@ -494,7 +494,7 @@ async function restoreBackup(profileName, backupId) {
     const preRestorePath = path.join(backupDir, preRestoreBackupId);
 
     if (await pathExists(profileDir)) {
-      await copyDirectoryRecursive(profileDir, preRestorePath);
+      await backupFiles.copyToNewDirectory(profileDir, preRestorePath);
       const { size, fileCount } = await calculateBackupSize(preRestorePath);
       
       // Add pre-restore backup to metadata (explicit mode)

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import nodeFs from 'fs';
 import os from 'os';
 import path from 'path';
-import { writeJsonAtomic, readJsonWithFallback, quarantine } from '../../../src/main/modules/atomic-json-file.js';
+import { writeJsonAtomic, readJsonWithFallback, quarantine, isAtomicTempFile } from '../../../src/main/modules/atomic-json-file.js';
 
 describe('atomic-json-file', () => {
   let dir;
@@ -15,6 +15,21 @@ describe('atomic-json-file', () => {
 
   afterEach(() => {
     nodeFs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('isAtomicTempFile recognizes the names a write really uses, and no others', async () => {
+    await writeJsonAtomic(file, { a: 1 });
+    const used = [];
+    const fs = { promises: { ...nodeFs.promises, rename: (from, to) => {
+      used.push(path.basename(from));
+      return nodeFs.promises.rename(from, to);
+    } } };
+    await writeJsonAtomic(file, { a: 2 }, { keepPrevious: true, fs });
+    expect(used).toHaveLength(2);
+    expect(used.every(isAtomicTempFile)).toBe(true);
+    for (const name of ['shows.json', 'shows.json.prev', 'state.json', 'my.tmp-file.mrv']) {
+      expect(isAtomicTempFile(name)).toBe(false);
+    }
   });
 
   it('replaces the file without leaving temp files', async () => {
