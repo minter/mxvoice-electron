@@ -105,6 +105,26 @@ function showTimeValidationError() {
 }
 
 /**
+ * Read the volume and start/end times from the song form. If the start time is
+ * not before the end time, shows the validation error and returns null.
+ * @param {string} caller - Calling function's name, for logging
+ * @returns {{volume: number, startTime: number|null, endTime: number|null}|null}
+ */
+function readPlaybackFields(caller) {
+  const parsedVolume = parseInt(document.getElementById('song-form-volume')?.value, 10);
+  const volume = Number.isNaN(parsedVolume) ? 100 : parsedVolume; // 0 is a real volume
+  const startTime = parseMMSS(document.getElementById('song-form-start-time')?.value);
+  const endTime = parseMMSS(document.getElementById('song-form-end-time')?.value);
+
+  if (startTime != null && endTime != null && startTime >= endTime) {
+    debugLog?.warn('Start time must be less than end time', { module: 'song-management', function: caller });
+    showTimeValidationError();
+    return null;
+  }
+  return { volume, startTime, endTime };
+}
+
+/**
  * Saves an edited song to the database
  * Updates song information and refreshes the search results
  * 
@@ -120,16 +140,9 @@ export async function saveEditedSong(event) {
   const artist = (document.getElementById('song-form-artist') || {}).value || '';
   const info = (document.getElementById('song-form-info') || {}).value || '';
   const category = (document.getElementById('song-form-category') || {}).value || '';
-  const volume = parseInt(document.getElementById('song-form-volume')?.value) || 100;
-  const startTime = parseMMSS(document.getElementById('song-form-start-time')?.value);
-  const endTime = parseMMSS(document.getElementById('song-form-end-time')?.value);
-
-  // Validate start < end if both are set
-  if (startTime != null && endTime != null && startTime >= endTime) {
-    debugLog?.warn('Start time must be less than end time', { module: 'song-management', function: 'saveEditedSong' });
-    showTimeValidationError();
-    return;
-  }
+  const playback = readPlaybackFields('saveEditedSong');
+  if (!playback) return;
+  const { volume, startTime, endTime } = playback;
 
   // Hide modal after capturing values
   safeHideModal('#songFormModal', { module: 'song-management', function: 'saveEditedSong' });
@@ -158,6 +171,12 @@ export async function saveEditedSong(event) {
  */
 export async function saveNewSong(event) {
   event.preventDefault();
+
+  // Check the times before hiding the modal, so they can be corrected
+  const playback = readPlaybackFields('saveNewSong');
+  if (!playback) return;
+  const { volume, startTime, endTime } = playback;
+
   safeHideModal('#songFormModal', { module: 'song-management', function: 'saveNewSong' });
   debugLog?.info("Starting save process", { module: 'song-management', function: 'saveNewSong' });
   try {
@@ -189,9 +208,6 @@ export async function saveNewSong(event) {
     }
 
     const duration = (document.getElementById('song-form-duration') || {}).value || '';
-    const volume = parseInt(document.getElementById('song-form-volume')?.value) || 100;
-    const startTime = parseMMSS(document.getElementById('song-form-start-time')?.value);
-    const endTime = parseMMSS(document.getElementById('song-form-end-time')?.value);
     let uuid;
     if (secureUtilities.generateId) {
       const uuidResult = await secureUtilities.generateId();

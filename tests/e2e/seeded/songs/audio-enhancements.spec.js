@@ -1,5 +1,6 @@
 import { _electron as electron, test, expect } from '@playwright/test';
 import { launchSeededApp, closeApp, waitForAppReady } from '../../../utils/seeded-launch.js';
+import { getTestSongPath } from '../../../config/test-environment.js';
 
 // Audio enhancement tests run serially to avoid contention
 test.describe.configure({ mode: 'serial' });
@@ -211,6 +212,65 @@ test.describe('Audio Enhancements - song edit fields', () => {
 
     await page.locator('#songFormModal .btn-close').click();
     await expect(page.locator('#songFormModal')).not.toBeVisible({ timeout: 5000 });
+  });
+
+  /** Open the Add New Song dialog for a fixture file, as dropping one file does. */
+  async function openAddModal(title) {
+    await page.evaluate((file) => window.moduleRegistry.bulkOperations.showBulkAddFromFiles([file]),
+      getTestSongPath('IndigoGirls-ShameOnYou.mp3'));
+    await expect(page.locator('#songFormModal')).toBeVisible();
+    await expect(page.locator('#songFormModalTitle')).toHaveText('Add New Song');
+    await page.locator('#song-form-title').fill(title);
+    await page.locator('#song-form-category').selectOption({ index: 1 });
+  }
+
+  async function muteWithKeyboard() {
+    await page.locator('#song-form-volume').press('Home');
+    await expect(page.locator('#song-form-volume-display')).toHaveText('0');
+  }
+
+  test('a volume of 0 persists after editing a song', async () => {
+    await openEditModal('Edie Brickell');
+    await muteWithKeyboard();
+    await page.locator('#songFormSubmitButton').click();
+    await expect(page.locator('#songFormModal')).not.toBeVisible();
+
+    await openEditModal('Edie Brickell');
+    await expect(page.locator('#song-form-volume')).toHaveValue('0');
+    await page.locator('#songFormModal .btn-close').click();
+    await expect(page.locator('#songFormModal')).not.toBeVisible();
+  });
+
+  test('a volume of 0 persists after adding a song', async () => {
+    await openAddModal('Silent Cue');
+    await muteWithKeyboard();
+    await page.locator('#songFormSubmitButton').click();
+    await expect(page.locator('#songFormModal')).not.toBeVisible();
+
+    await openEditModal('Silent Cue');
+    await expect(page.locator('#song-form-volume')).toHaveValue('0');
+    await page.locator('#songFormModal .btn-close').click();
+    await expect(page.locator('#songFormModal')).not.toBeVisible();
+  });
+
+  test('adding a song refuses a start time after the end time, then saves once corrected', async () => {
+    await openAddModal('Backwards Cue');
+    await page.locator('#song-form-start-time').fill('0:05');
+    await page.locator('#song-form-end-time').fill('0:02');
+    await page.locator('#songFormSubmitButton').click();
+
+    await expect(page.locator('#song-form-time-feedback')).toHaveText('Start time must be before end time');
+    await expect(page.locator('#songFormModal')).toBeVisible();
+
+    await page.locator('#song-form-end-time').fill('0:09');
+    await page.locator('#songFormSubmitButton').click();
+    await expect(page.locator('#songFormModal')).not.toBeVisible();
+
+    await openEditModal('Backwards Cue');
+    await expect(page.locator('#song-form-start-time')).toHaveValue('0:05');
+    await expect(page.locator('#song-form-end-time')).toHaveValue('0:09');
+    await page.locator('#songFormModal .btn-close').click();
+    await expect(page.locator('#songFormModal')).not.toBeVisible();
   });
 
   test('bare number input normalizes to MM:SS on blur', async () => {
