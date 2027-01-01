@@ -21,12 +21,12 @@ utils/
 Provides CSS animation functionality.
 
 **Functions:**
-- `animateCSS(element, animation, speed, prefix)` - Animate an element using CSS animations
+- `animateCSS(element, animation)` - Animate an element using the Web Animations API
 
 **Usage:**
 ```javascript
 import { animateCSS } from './utils/index.js';
-animateCSS('#element', 'fadeIn', '1s');
+animateCSS('#element', 'fadeInDown');
 ```
 
 ### Modal Utilities (`modal-utils.js`)
@@ -92,7 +92,7 @@ Default export is a singleton with bound methods. Named bindings are also export
 ```javascript
 import utils, { animateCSS, customConfirm } from './modules/utils/index.js';
 
-animateCSS(element, 'fadeIn');
+animateCSS(element, 'fadeInDown');
 utils.customPrompt('Enter', 'Name', 'Default', (v) => console.log(v));
 ```
 

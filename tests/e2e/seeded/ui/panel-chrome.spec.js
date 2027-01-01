@@ -71,16 +71,14 @@ test.describe('UI - panel headers and player bar', () => {
   });
 
   test('mute shows a speaker, and a crossed-out speaker once muted', async () => {
-    const shown = () => page.evaluate(() => [...document.querySelectorAll('#mute_button svg, #mute_button i')]
-      .filter((el) => getComputedStyle(el).display !== 'none')
-      .map((el) => el.getAttribute('data-icon') || el.className));
-    expect(await shown()).toEqual(['volume-high']);
+    const shown = page.locator('#mute_button i:visible');
+    await expect(shown).toHaveClass(/\bfa-volume-high\b/);
     await page.locator('#mute_button').click();
     await expect(page.locator('#mute_button')).toHaveClass(/active/);
-    expect(await shown()).toEqual(['volume-xmark']);
+    await expect(shown).toHaveClass(/\bfa-volume-xmark\b/);
     await page.locator('#mute_button').click();
     await expect(page.locator('#mute_button')).not.toHaveClass(/active/);
-    expect(await shown()).toEqual(['volume-high']);
+    await expect(shown).toHaveClass(/\bfa-volume-high\b/);
   });
 
   test('the volume slider is a thin track, and the tools reach the right edge', async () => {
@@ -102,9 +100,7 @@ test.describe('UI - panel headers and player bar', () => {
     const stop = page.locator('#stop_button');
     // Stop is only clickable while something plays; enable it to hover it
     await page.evaluate(() => { document.getElementById('stop_button').disabled = false; });
-    const icon = () => page.evaluate(() => [...document.querySelectorAll('#stop_button svg, #stop_button i')]
-      .filter((el) => getComputedStyle(el).display !== 'none')
-      .map((el) => el.getAttribute('data-icon') || el.className));
+    const icon = page.locator('#stop_button i:visible');
 
     await expect(stop).toHaveAttribute('aria-label', 'Stop (Shift-click to fade out)');
     await page.locator('#omni_search').click();
@@ -116,11 +112,11 @@ test.describe('UI - panel headers and player bar', () => {
     await page.keyboard.down('Shift');
     await expect(stop).toHaveClass(/fade-cue/);
     await expect(stop).toHaveAttribute('aria-label', 'Fade out');
-    expect(await icon()).toEqual(['volume-low']);
+    await expect(icon).toHaveClass(/\bfa-volume-low\b/);
 
     await page.keyboard.up('Shift');
     await expect(stop).not.toHaveClass(/fade-cue/);
-    expect(await icon()).toEqual(['stop']);
+    await expect(icon).toHaveClass(/\bfa-stop\b/);
     await page.mouse.move(5, 5);
     await page.evaluate(() => { document.getElementById('stop_button').disabled = true; });
   });

@@ -18,13 +18,20 @@ export function getAdvancedSearchValues() {
   };
 }
 
+// The closing panel stays in layout until its animation finishes. Route
+// input to basic search as soon as the toggle restores the omni field.
+export function isAdvancedSearchOpen() {
+  const button = document.getElementById('advanced_search_button');
+  if (button) return button.getAttribute('aria-expanded') === 'true';
+  return document.getElementById('advanced-search')?.offsetParent != null;
+}
+
 /**
- * Check whether the advanced search panel is visible and has any filters set.
+ * Check whether advanced search is active and has any filters set.
  * @returns {boolean}
  */
 export function hasActiveAdvancedFilters() {
-  const adv = document.getElementById('advanced-search');
-  if (!adv || adv.offsetParent === null) return false;
+  if (!isAdvancedSearchOpen()) return false;
   const { title, artist, info, since } = getAdvancedSearchValues();
   return title.length > 0 || artist.length > 0 || info.length > 0 || since.length > 0;
 }

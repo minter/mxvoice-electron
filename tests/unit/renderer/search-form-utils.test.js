@@ -84,6 +84,13 @@ describe('search-form-utils', () => {
       expect(hasActiveAdvancedFilters()).toBe(false);
     });
 
+    it('ignores filters during the closing animation', () => {
+      elements['advanced_search_button'] = { getAttribute: () => 'false' };
+      elements['advanced-search'] = makeDiv(true);
+      elements['title-search'] = makeInput('something');
+      expect(hasActiveAdvancedFilters()).toBe(false);
+    });
+
     it('returns false when visible but all fields are empty', () => {
       elements['advanced-search'] = makeDiv(true);
       elements['title-search'] = makeInput('');

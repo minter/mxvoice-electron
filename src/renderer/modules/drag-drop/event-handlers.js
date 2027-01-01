@@ -4,6 +4,7 @@
  * Handles UI event handlers for drag and drop functionality
  */
 
+import { animateCSS } from '../utils/animation-utils.js';
 // Import drag and drop functions
 import { holdingTankDrop, allowHotkeyDrop, holdingTankReorderDrop, holdingTankReorderDragOver, clearHoldingTankDropIndicators, endHoldingTankDrag } from './drag-drop-functions.js';
 
@@ -511,10 +512,7 @@ function reorderColumns(draggedColumnId, targetId, mode) {
   saveColumnOrder(newColumnOrder);
   
   // Add animation feedback
-  draggedColumn.classList.add('animate__animated', 'animate__jello');
-  setTimeout(() => {
-    draggedColumn.classList.remove('animate__animated', 'animate__jello');
-  }, 1000);
+  animateCSS(draggedColumn, 'jello');
 }
 
 /**

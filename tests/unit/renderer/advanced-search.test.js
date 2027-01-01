@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 
 const nodes = {
   '#advanced-search': { visible: false },
-  '#advanced_search_button': { setAttribute: vi.fn(), querySelector: () => null },
+  '#advanced_search_button': { setAttribute: vi.fn(), getAttribute() { return this.setAttribute.mock.lastCall?.[1]; }, querySelector: () => null },
   '#title-search': { focus: vi.fn(), value: 'Anthem' },
   '#omni_search': { focus: vi.fn(), value: 'Rock' }
 };
@@ -15,7 +15,7 @@ vi.mock('../../../src/renderer/modules/dom-utils/index.js', () => ({
   }
 }));
 vi.mock('../../../src/renderer/modules/utils/index.js', () => ({
-  animateCSS: async () => {},
+  animateCSS: async () => true,
   scaleScrollable: vi.fn()
 }));
 

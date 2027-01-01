@@ -121,8 +121,7 @@ function createMainWindow({
     // Bootstrap ignores Modal.hide() while a fade-in transition is still
     // running, so a close click issued right after the modal becomes visible
     // can be silently swallowed — a race that CI runner timing changes keep
-    // re-exposing. Scoped to Bootstrap classes only: the app's animateCSS
-    // helper depends on real animationend events from animate.css.
+    // re-exposing. Keep the override scoped to Bootstrap classes.
     window.webContents.on('did-finish-load', () => {
       window.webContents.insertCSS(
         '.fade, .collapsing, .modal.fade .modal-dialog {' +

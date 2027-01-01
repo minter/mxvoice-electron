@@ -46,18 +46,19 @@ function initializeControls(options = {}) {
    */
   function toggleWaveform() {
     if (!Dom.$('#waveform')) return;
-    if (Dom.hasClass('#waveform', 'hidden')) {
+    if (!Dom.hasClass('#waveform_button', 'active')) {
       Dom.removeClass('#waveform', 'hidden');
       Dom.addClass('#waveform_button', 'active');
       window.secureElectronAPI?.analytics?.trackEvent?.('waveform_viewed');
-      animateCSS('#waveform', 'fadeInUp').then(() => {
+      animateCSS('#waveform', 'fadeInUp').then(completed => {
+        if (!completed) return;
         // Create WaveSurfer when waveform becomes visible
         sharedState.get('createWaveSurfer')?.();
       });
     } else {
       Dom.removeClass('#waveform_button', 'active');
-      animateCSS('#waveform', 'fadeOutDown').then(() => {
-        Dom.addClass('#waveform', 'hidden');
+      animateCSS('#waveform', 'fadeOutDown').then(completed => {
+        if (completed) Dom.addClass('#waveform', 'hidden');
       });
     }
   }
@@ -75,7 +76,7 @@ function initializeControls(options = {}) {
   
       if (!panel) return;
   
-      const isOpen = Dom.isVisible('#advanced-search');
+      const isOpen = btn ? btn.getAttribute('aria-expanded') === 'true' : Dom.isVisible('#advanced-search');
   
       if (isOpen) {
         debugLog?.info("Hiding advanced search", { module: 'ui-controls', function: 'toggleAdvancedSearch' });
@@ -92,7 +93,8 @@ function initializeControls(options = {}) {
         Dom.$('#omni_search')?.focus();
   
         // Animate out, then hide
-        animateCSS('#advanced-search', 'fadeOutUp').then(() => {
+        animateCSS('#advanced-search', 'fadeOutUp').then(completed => {
+          if (!completed) return;
           Dom.hide('#advanced-search');
           scaleScrollable();
         });
@@ -112,7 +114,7 @@ function initializeControls(options = {}) {
         Dom.hide('#omni_search');
   
         scaleScrollable();
-        animateCSS('#advanced-search', 'fadeInDown').then(() => {});
+        animateCSS('#advanced-search', 'fadeInDown');
       }
     } catch (error) {
       debugLog?.error("Error in toggleAdvancedSearch", { module: 'ui-controls', function: 'toggleAdvancedSearch', error });

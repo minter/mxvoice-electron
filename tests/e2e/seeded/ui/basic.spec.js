@@ -63,18 +63,11 @@ test.describe('UI - basic', () => {
 
     // Wait for animation + state
     await expect(btn).toHaveAttribute('aria-expanded', 'true', { timeout: 5000 });
+    await expect(btn.locator('i.fa-minus')).toBeVisible();
     await expect(panel).toBeVisible();
     await expect(omni).toBeHidden();
     await expect(title).toBeVisible();
     await expect(title).toBeFocused();
-
-    // Wait for the open animation (fadeInDown) to fully complete before toggling
-    // back. animateCSS adds animate__animated during the animation and removes it
-    // on animationend. Toggling while the animation is in flight causes conflicts.
-    await page.waitForFunction(
-      () => !document.querySelector('#advanced-search')?.classList.contains('animate__animated'),
-      { timeout: 5000 }
-    );
 
     // Toggle back to close (use evaluate, same as open — btn.click() can be
     // intercepted by tooltip or animation overlay)

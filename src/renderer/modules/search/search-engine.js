@@ -7,8 +7,7 @@
 
 // Import shared state
 import sharedState from '../shared-state.js';
-import Dom from '../dom-utils/index.js';
-import { hasActiveAdvancedFilters, hasSearchCriteria } from './search-form-utils.js';
+import { isAdvancedSearchOpen, getAdvancedSearchValues, hasActiveAdvancedFilters, hasSearchCriteria } from './search-form-utils.js';
 import { secureDatabase } from '../adapters/secure-adapter.js';
 import { recordSearch } from '../analytics/search-tracker.js';
 import { scheduleSearch } from './search-timeout.js';
@@ -83,13 +82,8 @@ function searchData({ trackAnalytics = true } = {}) {
   };
 
   // Apply advanced search filters if advanced search is visible
-  if (Dom.isVisible('#advanced-search')) {
-    const title = (Dom.val('#title-search') || '').trim();
-    const artist = (Dom.val('#artist-search') || '').trim();
-    const info = (Dom.val('#info-search') || '').trim();
-    const since = Dom.val('#date-search') || '';
-
-    searchParams.advancedFilters = { title, artist, info, since };
+  if (isAdvancedSearchOpen()) {
+    searchParams.advancedFilters = getAdvancedSearchValues();
   } else {
     // Apply search term filter for basic search
     if (searchTerm.length) {

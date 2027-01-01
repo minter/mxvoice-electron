@@ -8,7 +8,7 @@
 
 // Import shared state
 import sharedState from '../shared-state.js';
-import { getAdvancedSearchValues, hasSearchCriteria } from './search-form-utils.js';
+import { isAdvancedSearchOpen, getAdvancedSearchValues, hasSearchCriteria } from './search-form-utils.js';
 import { songDrag } from '../drag-drop/drag-drop-functions.js';
 import { appendPlayedPill } from '../shows/played-pills.js';
 import { formatDuration } from '../ui/song-label.js';
@@ -126,8 +126,7 @@ function performLiveSearch(searchTerm) {
   };
 
   // Apply advanced search filters if advanced search is visible
-  const adv2 = document.getElementById('advanced-search');
-  if (adv2 && adv2.offsetParent !== null) {
+  if (isAdvancedSearchOpen()) {
     searchParams.advancedFilters = getAdvancedSearchValues();
   } else {
     // Apply omni search filter

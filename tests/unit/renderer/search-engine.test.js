@@ -2,16 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const searchSongs = vi.fn();
 const recordSearch = vi.fn();
-const isVisible = vi.fn(() => false);
-const val = vi.fn(() => '');
 
 vi.mock('../../../src/renderer/modules/adapters/secure-adapter.js', () => ({
   secureDatabase: { searchSongs }
 }));
 vi.mock('../../../src/renderer/modules/analytics/search-tracker.js', () => ({ recordSearch }));
-vi.mock('../../../src/renderer/modules/dom-utils/index.js', () => ({
-  default: { isVisible, val }
-}));
 vi.mock('../../../src/renderer/modules/drag-drop/drag-drop-functions.js', () => ({ songDrag: vi.fn() }));
 
 function node(tag = 'div') {

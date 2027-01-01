@@ -29,14 +29,6 @@ test.describe('Search - basic', () => {
     await page.waitForLoadState('domcontentloaded');
     await page.waitForFunction(() => !!window.moduleRegistry, { timeout: 15000 });
   
-    // Optional: make animations instant in tests (prevents flakiness)
-    await page.addStyleTag({ content: `
-      #advanced-search, #advanced_search_button, * {
-        animation-duration: 1ms !important;
-        transition-duration: 1ms !important;
-      }
-    `});
-  
     const btn = page.locator('#advanced_search_button');
     const panel = page.locator('#advanced-search');
   
@@ -118,9 +110,7 @@ test.describe('Search - basic', () => {
     await expect(btn).toHaveAttribute('aria-expanded', before, { timeout: 5000 });
     console.log(`✅ aria-expanded reverted to ${before}`);
 
-    // Wait for the panel's actual visibility to revert too. searchData()
-    // routes by panel visibility, so a still-collapsing panel makes later
-    // basic-search tests run in advanced mode and return every song.
+    // Check that the animation restores the original visibility too.
     await expect
       .poll(async () => {
         return await page.evaluate(() => {
