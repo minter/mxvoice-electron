@@ -119,6 +119,9 @@ test.describe('Hotkeys - context menu target', () => {
     const modal = page.locator('#songFormModal');
     await expect(modal).toBeVisible({ timeout: 5000 });
     await expect(page.locator('#song-form-title')).toHaveValue('Eat It');
+    // The shown.bs.modal handler focuses Info for an existing title. Until
+    // then Bootstrap can ignore Escape while the dialog is opening.
+    await expect(page.locator('#song-form-info')).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(modal).toBeHidden({ timeout: 5000 });
     await clearModalBackdrop(page);
