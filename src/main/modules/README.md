@@ -21,22 +21,10 @@ Provides debug logging functionality for the main process.
 
 Handles database initialization and setup for the main process. This module:
 
-- Initializes the node-sqlite3-wasm WebAssembly module
-- Creates and manages the SQLite database instance using the oo1 (object-oriented) API
-- Sets up database schema and indexes
-- Provides database save/load functionality with file serialization
-- Cleans up stale lock directories from previous sessions
-
-**Key Features:**
-
-- Uses the node-sqlite3-wasm package for maximum compatibility and performance
-- Automatically handles WebAssembly module initialization
-- Supports migration from legacy database formats with automatic backup creation
-- Direct file-based database operations with automatic persistence
-- Falls back to in-memory database if file operations fail
-- Automatic cleanup of stale `.lock` directories on startup (prevents "database is locked" errors)
-- Provides comprehensive error logging and fallback handling
-- Modern ES module design with async/await patterns
+- Opens the library with `DatabaseSync` from `node:sqlite`
+- Sets up the schema and indexes
+- Backs up legacy tables before migrating song IDs to AUTOINCREMENT
+- Allows in-memory fallback only during tests
 
 ### file-operations.js
 

@@ -9,7 +9,7 @@ src/main/
 ├── modules/
 │   ├── app-setup.js              # Window/menu/app lifecycle, UI commands → renderer
 │   ├── auto-backup-timer.js      # Automatic periodic database backup scheduling
-│   ├── database-setup.js         # SQLite WebAssembly database initialization and schema
+│   ├── database-setup.js         # SQLite database initialization and schema
 │   ├── debug-log.js              # Main-process DebugLog (uses electron-store & electron-log)
 │   ├── file-operations.js        # User dialogs + hotkey/holding-tank import/export, prefs migration
 │   ├── ipc-handlers.js           # Secure IPC: database, file system, store, audio, path, os, app, logs
@@ -77,7 +77,7 @@ src/main/
 - Creates `electron-store` with defaults; initializes DebugLog
 - Sets up auto-updater (logger, feed URL on macOS, sends release notes to renderer for sanitization)
 - First-run flow: create folders, seed DB with starter content if needed
-- Initializes SQLite WebAssembly database using `node-sqlite3-wasm` with automatic stale lock cleanup
+- Opens the SQLite database with `DatabaseSync` from `node:sqlite`
 - Creates the main window and application menu with enhanced state restoration
 - Injects dependencies into modules; registers secure IPC handlers
 

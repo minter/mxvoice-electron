@@ -5,11 +5,10 @@
  */
 import fs from 'fs';
 import path from 'path';
-import pkg from 'node-sqlite3-wasm';
+import { DatabaseSync } from 'node:sqlite';
 import { TEST_CONFIG } from '../config/test-environment.js';
 import { SHOW_IDS } from '../utils/show-e2e.js';
 
-const { Database } = pkg;
 
 export const CATEGORIES = [
   { code: 'INTR', description: 'Intros' },
@@ -90,19 +89,19 @@ export function seedDemoLibrary(userDataDir) {
     fs.copyFileSync(path.join(TEST_CONFIG.testSongsDir, song.clip), path.join(musicDir, song.filename));
   }
 
-  const db = new Database(path.join(userDataDir, 'db', 'mxvoice.db'));
+  const db = new DatabaseSync(path.join(userDataDir, 'db', 'mxvoice.db'));
   try {
-    db.run('DELETE FROM mrvoice');
-    db.run('DELETE FROM categories');
+    db.exec('DELETE FROM mrvoice; DELETE FROM categories');
+    const category = db.prepare('INSERT INTO categories (code, description) VALUES (?, ?)');
     for (const { code, description } of CATEGORIES) {
-      db.run('INSERT INTO categories (code, description) VALUES (?, ?)', [code, description]);
+      category.run(code, description);
     }
     const now = Math.floor(Date.now() / 1000);
+    const insert = db.prepare(
+      'INSERT INTO mrvoice (id, title, artist, category, info, filename, time, modtime) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    );
     SONGS.forEach((song, index) => {
-      db.run(
-        'INSERT INTO mrvoice (id, title, artist, category, info, filename, time, modtime) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        [song.id, song.title, song.artist, song.category, song.info, song.filename, song.time, now - index * 86400 * 3]
-      );
+      insert.run(song.id, song.title, song.artist, song.category, song.info, song.filename, song.time, now - index * 86400 * 3);
     });
   } finally {
     db.close();

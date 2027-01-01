@@ -507,20 +507,16 @@ async function checkFirstRun() {
       }
       const initDb = await dbModule.initializeMainDatabase();
       
-      // Insert initial data using prepared statements
-      const categoryStmt = initDb.prepare(`INSERT OR IGNORE INTO categories VALUES(?, ?)`);
-      categoryStmt.run(['UNC', 'Uncategorized']);
-      categoryStmt.finalize();
-      
-      const songStmt = initDb.prepare(`INSERT OR IGNORE INTO mrvoice (title, artist, category, filename, time, modtime) VALUES (?, ?, ?, ?, ?, ?)`);
-      songStmt.run(['Rock Bumper', 'Patrick Short', 'UNC', 'PatrickShort-CSzRockBumper.mp3', '00:49', Math.floor(Date.now() / 1000)]);
-      songStmt.finalize();
-      
-      // Save the database to file - node-sqlite3-wasm handles this automatically
-      const dbPath = path.join(store.get('database_directory'), 'mxvoice.db');
-      debugLog.info(`Database path: ${dbPath}`, { function: "checkFirstRun" });
-      debugLog.info(`Database will be saved to ${dbPath} by node-sqlite3-wasm`, { function: "checkFirstRun" });
-      
+      try {
+        initDb.prepare('INSERT OR IGNORE INTO categories VALUES(?, ?)').run('UNC', 'Uncategorized');
+        initDb.prepare(`INSERT OR IGNORE INTO mrvoice (title, artist, category, filename, time, modtime)
+          VALUES (?, ?, ?, ?, ?, ?)`).run(
+          'Rock Bumper', 'Patrick Short', 'UNC', 'PatrickShort-CSzRockBumper.mp3', '00:49', Math.floor(Date.now() / 1000)
+        );
+      } finally {
+        initDb.close();
+      }
+
       // Copy sample music file using streaming for better memory efficiency
       const sourceFile = path.join(__dirname, '..', 'assets', 'music', 'CSz Rock Bumper.mp3');
       const destFile = path.join(store.get('music_directory'), 'PatrickShort-CSzRockBumper.mp3');

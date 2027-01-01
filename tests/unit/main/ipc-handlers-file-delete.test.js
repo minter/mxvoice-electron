@@ -7,9 +7,7 @@
  */
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
 import path from 'path';
-import pkg from 'node-sqlite3-wasm';
-
-const { Database, onRuntimeInitialized } = pkg;
+import { DatabaseSync } from 'node:sqlite';
 
 // ── Stubs for Electron APIs ───────────────────────────────────────────
 
@@ -156,8 +154,7 @@ const fakeEvent = { sender: mainWebContents, senderFrame: mainFrame };
 let configuredMusicDirectory = '/Users/testuser/Music';
 
 beforeAll(async () => {
-  await onRuntimeInitialized;
-  db = new Database(':memory:');
+  db = new DatabaseSync(':memory:');
   db.exec(`
     CREATE TABLE IF NOT EXISTS categories (code TEXT PRIMARY KEY, description TEXT);
     CREATE TABLE IF NOT EXISTS mrvoice (
