@@ -100,17 +100,7 @@ The search module depends on:
 
 ## Testing
 
-### Browser Testing
-
-1. Open `test-search-module-page.html` in a browser
-2. Use the test controls to verify functionality
-3. Check console output for detailed results
-
-### Node.js Testing
-
-```bash
-node test-search-module-browser.js
-```
+See `tests/unit/renderer/search-engine.test.js` for query behavior and `tests/e2e/seeded/search/` for the search interface.
 
 ## API Reference
 

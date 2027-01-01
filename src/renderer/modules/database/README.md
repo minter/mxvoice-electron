@@ -16,7 +16,7 @@ database/
 
 - Default export: singleton instance
 - Named exports: direct function bindings (e.g., `populateCategorySelect`, `saveNewSong`, `executeQuery`)
-- Lifecycle: `init()` sets up listeners; diagnostics via `test()` and `getInfo()`
+- Lifecycle: `init()` sets up listeners; `getInfo()` describes the module
 
 ## Usage
 

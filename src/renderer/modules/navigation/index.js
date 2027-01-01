@@ -82,33 +82,6 @@ class NavigationModule {
   }
 
   /**
-   * Test all navigation functions
-   * 
-   * @returns {Object} - Test results
-   */
-  test() {
-    const results = {};
-
-    // Test each function
-    const functions = [
-      'sendToHotkeys',
-      'sendToHoldingTank',
-      'selectNext',
-      'selectPrev'
-    ];
-
-    for (const funcName of functions) {
-      if (typeof this[funcName] === 'function') {
-        results[funcName] = '✅ Function exists';
-      } else {
-        results[funcName] = '❌ Function missing';
-      }
-    }
-
-    return results;
-  }
-
-  /**
    * Get module information
    * 
    * @returns {Object} - Module information

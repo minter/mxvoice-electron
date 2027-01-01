@@ -254,52 +254,6 @@ function createColumnDropZones() {
 // Make the function available globally for use by other modules
 if (typeof window !== 'undefined') {
   window.refreshColumnDropZones = createColumnDropZones;
-  
-  // Add test function for debugging column order persistence
-  window.testColumnOrderStorage = async function() {
-    try {
-      debugLog?.info('Testing column order storage...', { 
-        module: 'drag-drop-event-handlers',
-        function: 'testColumnOrderStorage'
-      });
-      
-      // Test saving
-      const testOrder = ['holding-tank-column', 'search-column', 'hotkeys-column'];
-      const saveResult = await window.secureElectronAPI?.profile?.setPreference('column_order', testOrder)
-        || { success: false, error: 'Profile preference API unavailable' };
-      debugLog?.info('Save test result:', { 
-        module: 'drag-drop-event-handlers',
-        function: 'testColumnOrderStorage',
-        saveResult: saveResult
-      });
-      
-      // Test loading
-      const loadResult = await window.secureElectronAPI?.profile?.getPreference('column_order');
-      const hasResult = { success: true, has: Array.isArray(loadResult?.value) };
-      debugLog?.info('Has check result:', { 
-        module: 'drag-drop-event-handlers',
-        function: 'testColumnOrderStorage',
-        hasResult: hasResult
-      });
-      
-      if (hasResult) {
-        debugLog?.info('Load test result:', { 
-          module: 'drag-drop-event-handlers',
-          function: 'testColumnOrderStorage',
-          loadResult: loadResult
-        });
-      }
-      
-      return { success: true, saveResult, hasResult };
-    } catch (error) {
-      debugLog?.error('Column order storage test failed:', { 
-        module: 'drag-drop-event-handlers',
-        function: 'testColumnOrderStorage',
-        error: error
-      });
-      return { success: false, error: error.message };
-    }
-  };
 }
 
 /**
