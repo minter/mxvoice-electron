@@ -55,7 +55,6 @@ const IPC = deepFreeze({
     SEARCH_SONGS: 'search-songs',
     GET_CATEGORY_BY_CODE: 'get-category-by-code',
     GET_SONGS_BY_IDS: 'get-songs-by-ids',
-    REASSIGN_SONG_CATEGORY: 'reassign-song-category',
     FIND_CATEGORY_CODES_LIKE: 'find-category-codes-like',
     COUNT_SONGS: 'count-songs',
   },

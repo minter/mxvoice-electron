@@ -390,24 +390,6 @@ export function register(deps) {
     }
   });
 
-  ipcMain.handle(IPC.DATABASE.REASSIGN_SONG_CATEGORY, async (event, fromCode, toCode) => {
-    try {
-      if (!getDb()) {
-        throw new Error('Database not initialized');
-      }
-      if (!fromCode || !toCode) {
-        throw new Error('Both source and target category codes are required');
-      }
-      const stmt = getDb().prepare('UPDATE mrvoice SET category = ? WHERE category = ?');
-      const result = stmt.run([toCode, fromCode]);
-      stmt.finalize();
-      return { success: true, data: { changes: result.changes || 0 } };
-    } catch (error) {
-      debugLog?.error('Reassign song category error:', { module: 'ipc-handlers', function: 'reassign-song-category', error: error.message });
-      return { success: false, error: error.message };
-    }
-  });
-
   ipcMain.handle(IPC.DATABASE.FIND_CATEGORY_CODES_LIKE, async (event, code, pattern) => {
     try {
       if (!getDb()) {

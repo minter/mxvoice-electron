@@ -9,29 +9,7 @@
  * @module hotkey-operations
  */
 
-// Import secure adapters for UI operations
-
-
-/**
- * Get hotkey element from active tab
- * Helper function to get hotkey element from the currently active tab
- * 
- * @param {string} hotkey - Hotkey identifier (e.g., 'f1', 'f2')
- * @returns {Element|null} - Hotkey element from active tab
- */
-function getHotkeyElementFromActiveTab(hotkey) {
-  const activeLink = document.querySelector('#hotkey_tabs .nav-link.active');
-  if (!activeLink) return null;
-  
-  const href = activeLink.getAttribute('href');
-  if (!href || !href.startsWith('#')) return null;
-  
-  const tabId = href.substring(1);
-  const activeTabContent = document.getElementById(tabId);
-  if (!activeTabContent) return null;
-  
-  return activeTabContent.querySelector(`[id^="${hotkey}_hotkey"]`);
-}
+import { getHotkeyElementFromActiveTab } from './hotkey-ui.js';
 
 /**
  * Play song from hotkey

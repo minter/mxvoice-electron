@@ -113,7 +113,6 @@ const secureElectronAPI = {
     searchSongs: (searchParams) => ipcRenderer.invoke(IPC.DATABASE.SEARCH_SONGS, searchParams),
     getCategoryByCode: (code) => ipcRenderer.invoke(IPC.DATABASE.GET_CATEGORY_BY_CODE, code),
     getSongsByIds: (ids) => ipcRenderer.invoke(IPC.DATABASE.GET_SONGS_BY_IDS, ids),
-    reassignSongCategory: (fromCode, toCode) => ipcRenderer.invoke(IPC.DATABASE.REASSIGN_SONG_CATEGORY, fromCode, toCode),
     findCategoryCodesLike: (code, pattern) => ipcRenderer.invoke(IPC.DATABASE.FIND_CATEGORY_CODES_LIKE, code, pattern),
     countSongs: () => ipcRenderer.invoke(IPC.DATABASE.COUNT_SONGS)
   },
