@@ -9,7 +9,6 @@
 import * as searchEngine from './search-engine.js';
 import * as liveSearch from './live-search.js';
 import { getAdvancedSearchValues } from './search-form-utils.js';
-import * as advancedSearch from './advanced-search.js';
 
 // Import debug logger
 let debugLog = null;
@@ -35,9 +34,6 @@ class SearchModule {
     this.performLiveSearch = liveSearch.performLiveSearch;
     this.getCachedCategories = liveSearch.getCachedCategories;
     this.getCategoryName = liveSearch.getCategoryName;
-    
-    // Advanced search functionality
-    this.performAdvancedSearch = advancedSearch.performAdvancedSearch;
   }
 
   /**
@@ -51,11 +47,6 @@ class SearchModule {
         module: 'search', 
         function: 'init' 
       });
-      
-      // Initialize advanced search state
-      if (typeof advancedSearch.initializeAdvancedSearch === 'function') {
-        advancedSearch.initializeAdvancedSearch();
-      }
       
       // Set up event listeners
       this.setupEventListeners();
@@ -169,7 +160,6 @@ class SearchModule {
   test() {
     const results = {
       search: {},
-      advanced: {}
     };
 
     // Test search functions
@@ -184,12 +174,6 @@ class SearchModule {
         results.search.performLiveSearch = '✅ Function exists';
       } else {
         results.search.performLiveSearch = '❌ Function missing';
-      }
-
-      if (typeof this.performAdvancedSearch === 'function') {
-        results.advanced.performAdvancedSearch = '✅ Function exists';
-      } else {
-        results.advanced.performAdvancedSearch = '❌ Function missing';
       }
     } catch (error) {
       results.search.error = `❌ Error: ${error.message}`;
@@ -217,9 +201,6 @@ class SearchModule {
           'performLiveSearch',
           'triggerLiveSearch',
           'clearSearchResults'
-        ],
-        advanced: [
-          'performAdvancedSearch'
         ]
       }
     };
@@ -231,7 +212,6 @@ class SearchModule {
       performLiveSearch: this.performLiveSearch,
       getCachedCategories: this.getCachedCategories,
       getCategoryName: this.getCategoryName,
-      performAdvancedSearch: this.performAdvancedSearch,
       triggerLiveSearch: this.triggerLiveSearch,
       clearSearchResults: this.clearSearchResults,
       buildSearchQuery: this.buildSearchQuery
@@ -248,7 +228,6 @@ export const triggerLiveSearch = searchModule.triggerLiveSearch;
 export const performLiveSearch = searchModule.performLiveSearch;
 export const getCachedCategories = searchModule.getCachedCategories;
 export const getCategoryName = searchModule.getCategoryName;
-export const performAdvancedSearch = searchModule.performAdvancedSearch;
 export const clearSearchResults = searchModule.clearSearchResults;
 export const buildSearchQuery = searchModule.buildSearchQuery;
 
@@ -259,7 +238,6 @@ export default {
   performLiveSearch: searchModule.performLiveSearch,
   getCachedCategories: searchModule.getCachedCategories,
   getCategoryName: searchModule.getCategoryName,
-  performAdvancedSearch: searchModule.performAdvancedSearch,
   clearSearchResults: searchModule.clearSearchResults,
   buildSearchQuery: searchModule.buildSearchQuery
 }; 

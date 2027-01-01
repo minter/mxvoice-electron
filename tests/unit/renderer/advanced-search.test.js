@@ -1,21 +1,37 @@
-import { describe, expect, it, vi } from 'vitest';
-const clearSearchTimeout = vi.fn();
-vi.mock('../../../src/renderer/modules/search/search-timeout.js', () => ({ clearSearchTimeout }));
-const classes = new Set(['fa-plus']);
+import { expect, it, vi } from 'vitest';
+
 const nodes = {
-  search_form: { reset: vi.fn() },
-  'advanced-search': { offsetParent: null, style: { display: 'none' } },
-  advanced_search_button: { classList: { contains: (x) => classes.has(x), add: (x) => classes.add(x), remove: (x) => classes.delete(x) } },
-  'title-search': { style: {}, focus: vi.fn() }, omni_search: { style: {}, focus: vi.fn() }
+  '#advanced-search': { visible: false },
+  '#advanced_search_button': { setAttribute: vi.fn(), querySelector: () => null },
+  '#title-search': { focus: vi.fn(), value: 'Anthem' },
+  '#omni_search': { focus: vi.fn(), value: 'Rock' }
 };
-const rows = [{ remove: vi.fn() }];
-globalThis.window = { debugLog: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } };
-globalThis.document = { getElementById: (id) => nodes[id] || null, querySelector: (s) => s.endsWith('tbody') ? { querySelectorAll: () => rows } : { style: {} } };
-const { performAdvancedSearch } = await import('../../../src/renderer/modules/search/advanced-search.js');
-describe('advanced search toggle', () => {
-  it('clears prior search state and opens the advanced form', async () => {
-    await performAdvancedSearch({});
-    expect(clearSearchTimeout).toHaveBeenCalled(); expect(nodes.search_form.reset).toHaveBeenCalled(); expect(rows[0].remove).toHaveBeenCalled();
-    expect(nodes['advanced-search'].style.display).toBe(''); expect(classes.has('fa-minus')).toBe(true); expect(nodes.omni_search.style.display).toBe('none');
-  });
+vi.mock('../../../src/renderer/modules/dom-utils/index.js', () => ({
+  default: {
+    $: selector => nodes[selector],
+    isVisible: selector => nodes[selector].visible,
+    show: selector => { nodes[selector].visible = true; },
+    hide: selector => { nodes[selector].visible = false; }
+  }
+}));
+vi.mock('../../../src/renderer/modules/utils/index.js', () => ({
+  animateCSS: async () => {},
+  scaleScrollable: vi.fn()
+}));
+
+const { initializeControls } = await import('../../../src/renderer/modules/ui/controls.js');
+
+it('moves focus and preserves both searches when switching panels', async () => {
+  const { toggleAdvancedSearch } = initializeControls();
+  const button = nodes['#advanced_search_button'];
+  await toggleAdvancedSearch();
+  expect(button.setAttribute).toHaveBeenLastCalledWith('aria-expanded', 'true');
+  expect(nodes['#title-search'].focus).toHaveBeenCalled();
+  expect(nodes['#omni_search'].visible).toBe(false);
+  await toggleAdvancedSearch();
+  expect(button.setAttribute).toHaveBeenLastCalledWith('aria-expanded', 'false');
+  expect(nodes['#omni_search'].focus).toHaveBeenCalled();
+  expect(nodes['#advanced-search'].visible).toBe(false);
+  expect(nodes['#omni_search'].value).toBe('Rock');
+  expect(nodes['#title-search'].value).toBe('Anthem');
 });
