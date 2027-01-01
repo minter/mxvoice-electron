@@ -11,6 +11,23 @@ describe('backup directory scanner', () => {
     expect(scanner.timestampFromBackupId('other', 42)).toBe(42);
   });
 
+  it('rejects incomplete rebuilds instead of returning a partial index for the next update', async () => {
+    const writeMetadata = vi.fn();
+    const scanner = createBackupDirectoryScanner({
+      fs: { promises: {
+        readdir: async () => [{ name: 'backup-inaccessible', isDirectory: () => true }],
+        stat: async () => { throw new Error('permission denied'); }
+      } },
+      path,
+      getBackupDirectory: () => '/backup',
+      getMetadataPath: () => '/backup/metadata.json',
+      writeMetadata,
+      getDebugLog: () => null
+    });
+    await expect(scanner.rebuildMetadata('Show')).rejects.toThrow('permission denied');
+    expect(writeMetadata).not.toHaveBeenCalled();
+  });
+
   it('recursively calculates size and file count', async () => {
     const fs = { promises: {
       readdir: vi.fn(async (directory) => directory === '/backup'

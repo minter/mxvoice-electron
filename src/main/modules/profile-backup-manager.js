@@ -47,7 +47,6 @@ const backupCreationLocks = new Map();
 const metadataCoordinator = createBackupMetadataCoordinator({
   fs,
   getMetadataPath: getBackupMetadataPath,
-  pathExists,
   getDebugLog: () => debugLog
 });
 const directoryScanner = createBackupDirectoryScanner({
@@ -55,17 +54,15 @@ const directoryScanner = createBackupDirectoryScanner({
   path,
   getBackupDirectory,
   getMetadataPath: getBackupMetadataPath,
-  pathExists,
-  writeMetadata: (metadataPath, data) => metadataCoordinator.writeAtomic(metadataPath, data),
+  writeMetadata: metadataCoordinator.writeAtomic,
   getDebugLog: () => debugLog
 });
 const backupFiles = createBackupFileOperations({ fs, path });
 const metadataStore = createBackupMetadataStore({
   fs,
   getMetadataPath: getBackupMetadataPath,
-  pathExists,
   coordinator: metadataCoordinator,
-  rebuildMetadata: (profileName) => rebuildMetadataFromDirectories(profileName),
+  rebuildMetadata: directoryScanner.rebuildMetadata,
   getDebugLog: () => debugLog
 });
 const changeDetector = createProfileChangeDetector({
@@ -140,52 +137,15 @@ function resolveBackupPath(profileName, backupId) {
   return backupPath;
 }
 
-/**
- * Atomic write operation for metadata file
- * @param {string} metadataPath - Path to metadata file
- * @param {Object} data - Data to write
- * @returns {Promise<void>}
- */
-async function writeMetadataAtomic(metadataPath, data) {
-  return metadataCoordinator.writeAtomic(metadataPath, data);
-}
+const {
+  writeAtomic: writeMetadataAtomic,
+  withLock: withMetadataLock,
+  queueOperation: queueMetadataOperation
+} = metadataCoordinator;
+const { readSafe: readMetadataSafe, update: updateMetadata } = metadataStore;
 
-/**
- * File-based lock for metadata operations
- * @param {string} profileName - Profile name
- * @param {Function} operation - Operation to execute with lock
- * @returns {Promise<any>}
- */
-async function withMetadataLock(profileName, operation) {
-  return metadataCoordinator.withLock(profileName, operation);
-}
-
-/**
- * Queue metadata operation to serialize access
- * @param {string} profileName - Profile name
- * @param {Function} operation - Operation to queue
- * @returns {Promise<any>}
- */
-async function queueMetadataOperation(profileName, operation) {
-  return metadataCoordinator.queueOperation(profileName, operation);
-}
-
-/**
- * Safe read of metadata with recovery mechanisms
- * @param {string} profileName - Profile name
- * @returns {Promise<Object>} Metadata object
- */
-async function readMetadataSafe(profileName) {
-  return metadataStore.readSafe(profileName);
-}
-
-/**
- * Rebuild metadata from backup directories
- * @param {string} profileName - Profile name
- * @returns {Promise<Object>} Rebuilt metadata
- */
-async function rebuildMetadataFromDirectories(profileName) {
-  return directoryScanner.rebuildMetadata(profileName);
+function rebuildMetadataFromDirectories(profileName) {
+  return queueMetadataOperation(profileName, () => directoryScanner.rebuildMetadata(profileName));
 }
 
 /**
@@ -195,16 +155,6 @@ async function rebuildMetadataFromDirectories(profileName) {
  */
 async function calculateBackupSize(backupPath) {
   return directoryScanner.calculateSize(backupPath);
-}
-
-/**
- * Update metadata using safe read-modify-write pattern
- * @param {string} profileName - Profile name
- * @param {Function} updateFn - Function to update metadata
- * @returns {Promise<Object>} Updated metadata
- */
-async function updateMetadata(profileName, updateFn) {
-  return metadataStore.update(profileName, updateFn);
 }
 
 /**
@@ -635,7 +585,7 @@ async function cleanupOldBackups(profileName, maxCount, maxAge) {
       });
       return { success: false, error: selection.error };
     }
-    const { keep: backupsToKeep, remove: backupsToDelete } = selection;
+    const { remove: backupsToDelete } = selection;
     
     // Delete old backups
     const backupDir = getBackupDirectory(profileName);
@@ -649,15 +599,12 @@ async function cleanupOldBackups(profileName, maxCount, maxAge) {
       }
     }
     
-    // Update metadata
-    await updateMetadata(profileName, (metadata) => {
-      metadata.backups = backupsToKeep;
-      metadata.backupCount = backupsToKeep.length;
-      if (backupsToKeep.length > 0) {
-        metadata.lastBackup = backupsToKeep[0].timestamp;
-      } else {
-        metadata.lastBackup = null;
-      }
+    // Another backup may have committed while the old directories were being removed.
+    const removed = new Set(backupsToDelete.map(backup => backup.id));
+    const updated = await updateMetadata(profileName, (metadata) => {
+      metadata.backups = metadata.backups.filter(backup => !removed.has(backup.id));
+      metadata.backupCount = metadata.backups.length;
+      metadata.lastBackup = metadata.backups[0]?.timestamp ?? null;
       return metadata;
     });
     
@@ -666,7 +613,7 @@ async function cleanupOldBackups(profileName, maxCount, maxAge) {
       function: 'cleanupOldBackups',
       profileName,
       deletedCount,
-      remainingCount: backupsToKeep.length
+      remainingCount: updated.backupCount
     });
     
     return { success: true, deletedCount };
