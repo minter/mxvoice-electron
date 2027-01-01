@@ -7,6 +7,29 @@
  * Extracted from renderer.js as part of Phase 5 modularization.
  */
 
+import { shouldStopShortcut, isFunctionKeyCombo } from './overlay-shortcut-guard.js';
+
+const keyNames = new Map([
+  ['Escape', 'esc'], ['Enter', 'return'], [' ', 'space'], ['Delete', 'del'],
+  ['ArrowDown', 'down'], ['ArrowUp', 'up'], ['ArrowLeft', 'left'], ['ArrowRight', 'right']
+]);
+
+function comboFor(event) {
+  const modifiers = [];
+  if (event.ctrlKey) modifiers.push('ctrl');
+  if (event.altKey) modifiers.push('alt');
+  if (event.shiftKey) modifiers.push('shift');
+  if (event.metaKey) modifiers.push('command');
+  return [...modifiers, keyNames.get(event.key) ?? event.key.toLowerCase()].join('+');
+}
+
+function skipTarget(target, config, combo) {
+  if (config.element) return !config.element.contains(target);
+  if (target.dataset?.allowShortcuts !== undefined) return false;
+  if (target.id === 'omni_search' && isFunctionKeyCombo(combo)) return false;
+  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
+}
+
 /**
  * ShortcutRegistry class manages dynamic shortcut registration and configuration
  */
@@ -36,12 +59,33 @@ export class ShortcutRegistry {
       // Merge configuration options
       this.config = { ...this.config, ...options };
       
+      this.listeners?.abort();
+      this.listeners = new AbortController();
+      for (const type of ['keydown', 'keyup']) {
+        document.addEventListener(type, event => this.dispatch(event), { signal: this.listeners.signal });
+      }
       this.isInitialized = true;
       this.logInfo('Shortcut registry initialized successfully');
       return true;
     } catch (error) {
       this.logError('Failed to initialize shortcut registry:', error);
       return false;
+    }
+  }
+
+  dispatch(event) {
+    if (event.isComposing || event.defaultPrevented) return;
+    const combo = comboFor(event);
+    const config = this.shortcuts.get(combo);
+    if (!config?.enabled) return;
+    const handler = event.type === 'keyup' ? config.onRelease : config.handler;
+    if (!handler || shouldStopShortcut({
+      combo, doc: document, type: event.type,
+      baseStop: () => skipTarget(event.target, config, combo)
+    })) return;
+    if (this.executeHandler(combo, event, config, handler) === false) {
+      event.preventDefault();
+      event.stopPropagation();
     }
   }
 
@@ -54,7 +98,11 @@ export class ShortcutRegistry {
    */
   registerShortcut(key, handler, options = {}) {
     try {
+      if (Array.isArray(key)) {
+        return key.every(combo => this.registerShortcut(combo, handler, options));
+      }
       const shortcutConfig = {
+        onRelease: options.onRelease,
         key,
         handler,
         context: options.context || 'global',
@@ -81,17 +129,6 @@ export class ShortcutRegistry {
         }
       }
 
-      // Bind the shortcut using Mousetrap
-      if (shortcutConfig.element) {
-        Mousetrap(shortcutConfig.element).bind(key, (e) => {
-          return this.executeHandler(key, e, shortcutConfig);
-        });
-      } else {
-        Mousetrap.bind(key, (e) => {
-          return this.executeHandler(key, e, shortcutConfig);
-        });
-      }
-
       // Store the shortcut configuration
       this.shortcuts.set(key, shortcutConfig);
       
@@ -113,7 +150,7 @@ export class ShortcutRegistry {
    * @param {Object} config - Shortcut configuration
    * @returns {boolean} - Handler return value
    */
-  executeHandler(key, event, config) {
+  executeHandler(key, event, config, handler = config.handler) {
     try {
       if (!config.enabled) {
         this.logDebug(`Shortcut disabled: ${key}`);
@@ -122,7 +159,7 @@ export class ShortcutRegistry {
 
       this.logDebug(`Executing shortcut: ${key}`);
       
-      const result = config.handler(event, key, config);
+      const result = handler(event, key, config);
       
       // Return false to preventDefault if configured
       return config.preventDefault ? false : result;
@@ -143,13 +180,6 @@ export class ShortcutRegistry {
       if (!config) {
         this.logWarn(`Shortcut not found for unregistration: ${key}`);
         return false;
-      }
-
-      // Unbind from Mousetrap
-      if (config.element) {
-        Mousetrap(config.element).unbind(key);
-      } else {
-        Mousetrap.unbind(key);
       }
 
       // Remove from registry
@@ -327,6 +357,7 @@ export class ShortcutRegistry {
    */
   cleanup() {
     try {
+      this.listeners?.abort();
       this.clearAll();
       this.isInitialized = false;
       this.logInfo('Shortcut registry cleaned up');

@@ -17,7 +17,7 @@ export default class SearchEvents {
     
     this.eventsAttached = false;
     this.searchHandlers = new Map();
-    // Mousetrap skips text fields, so search inputs run the Esc gesture here
+    // The shortcut registry skips text fields, so search inputs run the Esc gesture here
     this.escapeGesture = new EscapeStopGesture({
       stop: (fadeOut) => this.stopPlaying(fadeOut),
       isFadingOut: () => this.moduleRegistry.audio?.isFadingOut?.() === true

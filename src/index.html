@@ -36,7 +36,6 @@
     <!-- Tier 2 reskin (mockup): remove this line to drop just Tier 2 -->
     <link rel="stylesheet" href="stylesheets/reskin-tier2.css">
 
-    <script src="../node_modules/mousetrap/mousetrap.min.js"></script>
     <script src="../node_modules/wavesurfer.js/dist/wavesurfer.min.js"></script>
     <script src="../node_modules/wavesurfer.js/dist/plugins/regions.min.js"></script>
     <script src="../node_modules/howler/dist/howler.min.js"></script>
@@ -311,7 +310,7 @@
                   <button id="loop_button"
                     class="btn btn-secondary btn-sm" data-bs-toggle="tooltip" data-bs-placement="top" title="Loop"><i class="fas fa-md fa-sync-alt fa-flip-vertical"></i></button>
                   <button id="mute_button" class="btn btn-secondary btn-sm" data-bs-toggle="tooltip" data-bs-placement="top" title="Mute"><i class="fas fa-md fa-volume-high mute-icon-off"></i><i class="fas fa-md fa-volume-xmark mute-icon-on"></i></button>
-                  <input type="range" class="form-range mousetrap" value="100" id="volume">
+                  <input type="range" class="form-range" data-allow-shortcuts value="100" id="volume">
                 </div>
               </div>
             </div>
@@ -500,7 +499,7 @@
               <div class="row g-2 mb-3">
                 <label for="song-form-volume" class="col-form-label col-sm-3">Volume</label>
                 <div class="col-sm-7">
-                  <input type="range" class="form-range mousetrap" id="song-form-volume" min="0" max="100" value="100">
+                  <input type="range" class="form-range" data-allow-shortcuts id="song-form-volume" min="0" max="100" value="100">
                 </div>
                 <div class="col-sm-2 text-end">
                   <span id="song-form-volume-display">100</span>%

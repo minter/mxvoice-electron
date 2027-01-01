@@ -187,7 +187,6 @@
     "electron-store": "^12.0.0",
     "electron-updater": "^6.8.11",
     "howler": "^2.2.3",
-    "mousetrap": "^1.6.5",
     "music-metadata": "13.7.0",
     "node-sqlite3-wasm": "^0.9.0",
     "posthog-node": "^6.13.5",

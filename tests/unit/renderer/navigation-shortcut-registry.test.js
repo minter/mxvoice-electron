@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const bind = vi.fn(); const unbind = vi.fn();
-globalThis.Mousetrap = Object.assign(vi.fn(() => ({ bind, unbind })), { bind, unbind });
+globalThis.document = new EventTarget();
 globalThis.window = { debugLog: { warn: vi.fn() } };
 const { ShortcutRegistry } = await import('../../../src/renderer/modules/keyboard-manager/shortcut-registry.js');
 const nav = await import('../../../src/renderer/modules/navigation/navigation-functions.js');
@@ -15,7 +14,7 @@ describe('shortcut registry', () => {
     const config = registry.getShortcut('ctrl+s'); expect(registry.executeHandler('ctrl+s', {}, config)).toBe(false); expect(handler).toHaveBeenCalled();
     expect(registry.setShortcutEnabled('ctrl+s', false)).toBe(true); expect(registry.executeHandler('ctrl+s', {}, config)).toBe(true);
     expect(registry.getStats()).toMatchObject({ totalShortcuts: 1, disabledShortcuts: 1, conflicts: 1 });
-    expect(registry.unregisterShortcut('ctrl+s')).toBe(true); expect(unbind).toHaveBeenCalledWith('ctrl+s');
+    expect(registry.unregisterShortcut('ctrl+s')).toBe(true); expect(registry.getShortcut('ctrl+s')).toBeFalsy();
   });
 });
 

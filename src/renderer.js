@@ -549,9 +549,6 @@ import { settleStartup } from './renderer/modules/shows/startup-gate.js';
       if (moduleRegistry.dragDrop && moduleRegistry.dragDrop.initializeDragDrop) {
         moduleRegistry.dragDrop.initializeDragDrop();
       }
-      if (moduleRegistry.navigation && moduleRegistry.navigation.initializeNavigation) {
-        moduleRegistry.navigation.initializeNavigation();
-      }
       if (moduleRegistry.modeManagement && moduleRegistry.modeManagement.initModeManagement) {
         await moduleRegistry.modeManagement.initModeManagement();
       }

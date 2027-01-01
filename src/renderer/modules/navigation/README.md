@@ -6,7 +6,6 @@ Navigation helpers and key-driven actions for selection and sending songs to tar
 ```
 navigation/
 ├── navigation-functions.js
-├── event-handlers.js
 ├── index.js              # Singleton; `init()` wires handlers
 └── README.md
 ```
