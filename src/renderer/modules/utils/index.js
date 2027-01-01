@@ -40,46 +40,6 @@ class UtilsModule {
     // Utils module is self-contained, no external dependencies needed
     return true;
   }
-
-  /**
-   * Test utility functions
-   * @returns {Object} Test results
-   */
-  testUtils() {
-    const results = {
-      module: 'utils',
-      passed: 0,
-      failed: 0,
-      tests: [],
-      animation: {},
-      validation: {}
-    };
-
-    // Test animateCSS function exists
-    if (typeof this.animateCSS === 'function') {
-      results.animation.animateCSS = '✅ Function exists';
-      results.passed++;
-    } else {
-      results.animation.animateCSS = '❌ Function missing';
-      results.failed++;
-    }
-
-    // Test validation functions
-    try {
-      if (typeof this.isValidSongId === 'function') {
-        results.validation.isValidSongId = '✅ Function exists';
-        results.passed++;
-      } else {
-        results.validation.isValidSongId = '❌ Function missing';
-        results.failed++;
-      }
-    } catch (error) {
-      results.validation.isValidSongId = `❌ Error: ${error.message}`;
-      results.failed++;
-    }
-
-    return results;
-  }
 }
 
 // Create and export singleton instance

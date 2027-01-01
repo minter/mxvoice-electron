@@ -36,27 +36,11 @@ export default class DOMInitialization {
 
       // Initialize Bootstrap tooltips across the document
       try {
-        const { initTooltip, disposeAllTooltips, hideAllTooltips } = await import('../ui/bootstrap-adapter.js');
+        const { initTooltip, disposeAllTooltips } = await import('../ui/bootstrap-adapter.js');
         // Dispose any existing tooltips first to prevent duplicates
         disposeAllTooltips();
         // Initialize fresh tooltip instances
         initTooltip('[data-bs-toggle="tooltip"]');
-        // Make hideAllTooltips available globally for debugging and manual control
-        window.hideAllTooltips = hideAllTooltips;
-        
-        // Add tooltip testing function for debugging
-        window.testTooltips = async function() {
-          const { initTooltip, disposeAllTooltips } = await import('../ui/bootstrap-adapter.js');
-          const log = window.debugLog || { info: () => {} };
-          log.info('Testing tooltip behavior...', { module: 'dom-initialization', function: 'testTooltips' });
-          log.info('1. Disposing all tooltips...', { module: 'dom-initialization', function: 'testTooltips' });
-          disposeAllTooltips();
-          log.info('2. Re-initializing tooltips...', { module: 'dom-initialization', function: 'testTooltips' });
-          initTooltip('[data-bs-toggle="tooltip"]');
-          log.info('3. Tooltips re-initialized. Try hovering over buttons to test.', { module: 'dom-initialization', function: 'testTooltips' });
-          log.info('4. Call window.hideAllTooltips() to force hide all tooltips.', { module: 'dom-initialization', function: 'testTooltips' });
-        };
-        
         this.debugLog?.debug('Bootstrap tooltips initialized');
       } catch (err) { this.debugLog?.warn('Failed to initialize Bootstrap tooltips', { module: 'dom-initialization', function: 'initializeDOMStructure', error: err?.message }); }
 

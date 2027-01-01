@@ -531,46 +531,6 @@ export function cancel_autoplay() {
   }
 }
 
-/**
- * Wrapper for requestProfileStateSave - includes state updates for Function Registry
- */
-function requestProfileStateSaveWrapper() {
-  debugLog?.info('Saving holding tank to store and refreshing display');
-  requestProfileStateSave().then(() => {
-    debugLog?.info('Holding tank saved successfully');
-    // Optionally adjust layout without repopulating
-    try { 
-      scaleScrollable(); 
-    } catch (error) {
-      debugLog?.warn('Failed to scale scrollable elements after saving', { 
-        module: 'holding-tank', 
-        function: 'requestProfileStateSaveWrapper',
-        error: error?.message || 'Unknown error' 
-      });
-    }
-  }).catch(error => {
-    debugLog?.error('Error saving holding tank to store', error);
-  });
-}
-
-/**
- * Wrapper for clearHoldingTank used by HTML-compatible callers.
- */
-function clearHoldingTankWrapper() {
-  clearHoldingTank().catch(error => {
-    debugLog?.error('Error in clearHoldingTank', error);
-  });
-}
-
-/**
- * Wrapper for renameHoldingTankTab used by HTML-compatible callers.
- */
-function renameHoldingTankTabWrapper() {
-  renameHoldingTankTab().catch(error => {
-    debugLog?.error('Error in renameHoldingTankTab', error);
-  });
-}
-
 // Export all functions
 const holdingTankModule = {
   initHoldingTank,
@@ -585,10 +545,6 @@ const holdingTankModule = {
   renameHoldingTankTab,
   cancel_autoplay,
   scaleScrollable,
-  // Wrapper functions for HTML compatibility
-  clearHoldingTankWrapper,
-  renameHoldingTankTabWrapper,
-  requestProfileStateSaveWrapper,
   getHoldingTankSnapshot,
   loadHoldingTankSnapshot,
   clearSongFromHoldingTankState,

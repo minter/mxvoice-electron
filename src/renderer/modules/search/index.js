@@ -152,36 +152,6 @@ class SearchModule {
   }
 
   /**
-   * Test all search functions
-   * 
-   * @returns {Object} - Test results
-   */
-  test() {
-    const results = {
-      search: {},
-    };
-
-    // Test search functions
-    try {
-      if (typeof this.searchData === 'function') {
-        results.search.searchData = '✅ Function exists';
-      } else {
-        results.search.searchData = '❌ Function missing';
-      }
-
-      if (typeof this.performLiveSearch === 'function') {
-        results.search.performLiveSearch = '✅ Function exists';
-      } else {
-        results.search.performLiveSearch = '❌ Function missing';
-      }
-    } catch (error) {
-      results.search.error = `❌ Error: ${error.message}`;
-    }
-
-    return results;
-  }
-
-  /**
    * Get search module information
    * 
    * @returns {Object} - Module information

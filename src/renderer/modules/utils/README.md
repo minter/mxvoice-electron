@@ -98,15 +98,7 @@ utils.customPrompt('Enter', 'Name', 'Default', (v) => console.log(v));
 
 ## Testing
 
-The module includes built-in testing functionality:
-
-```javascript
-import utils from './utils/index.js';
-
-// Test all utilities
-const testResults = utils.utils.test();
-console.log(testResults);
-```
+Run `npm run test:unit` to exercise the renderer utilities.
 
 ## Integration
 Loaded via App Bootstrap per `module-config.js` and stored in the module registry as `utils`.
@@ -114,7 +106,7 @@ Loaded via App Bootstrap per `module-config.js` and stored in the module registr
 ## Dependencies
 
 - **Bootstrap 5**: Modal functionality via `bootstrap-adapter`
-- **Animate.css**: Required for CSS animations
+- **Web Animations API** for UI effects
 
 ## Migration from renderer.js
 

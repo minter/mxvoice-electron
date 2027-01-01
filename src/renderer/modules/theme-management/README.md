@@ -167,17 +167,7 @@ The module includes comprehensive error handling:
 
 ## Testing
 
-The module includes built-in testing capabilities:
-
-```javascript
-// Test all functions
-const testResults = themeManagement.test();
-console.log(testResults);
-
-// Get module information
-const info = themeManagement.getInfo();
-console.log(info);
-```
+Theme changes are exercised in `tests/e2e/seeded/theme-management/basic.spec.js`.
 
 ## Version History
 

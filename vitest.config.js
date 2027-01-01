@@ -13,12 +13,10 @@ export default defineConfig({
       include: ['src/main/modules/**/*.js', 'src/renderer/modules/**/*.js'],
       exclude: ['**/README.md'],
       thresholds: {
-        // Initial floor based on the first whole-source report. Raise these as
-        // previously E2E-only modules gain focused unit coverage.
-        lines: 54,
-        functions: 55,
-        statements: 54,
-        branches: 49,
+        lines: 59,
+        functions: 60,
+        statements: 59,
+        branches: 53,
       },
       reportOnFailure: true,
     },

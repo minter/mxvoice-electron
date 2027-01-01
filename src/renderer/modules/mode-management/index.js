@@ -334,36 +334,6 @@ class ModeManagementModule {
   }
 
   /**
-   * Test all mode management functions
-   *
-   * @returns {Object} - Test results
-   */
-  test() {
-    const results = {};
-
-    // Test each function
-    const functions = [
-      'initModeManagement',
-      'setHoldingTankMode',
-      'getHoldingTankMode',
-      'toggleAutoPlay',
-      'getAutoPlayState',
-      'setAudioContext',
-      'resetToDefaultMode',
-    ];
-
-    for (const funcName of functions) {
-      if (typeof this[funcName] === 'function') {
-        results[funcName] = '✅ Function exists';
-      } else {
-        results[funcName] = '❌ Function missing';
-      }
-    }
-
-    return results;
-  }
-
-  /**
    * Get module information
    *
    * @returns {Object} - Module information

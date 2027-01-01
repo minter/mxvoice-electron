@@ -149,11 +149,6 @@ Returns all hotkey functions for external use.
 
 **Returns:** Object containing all hotkey functions
 
-#### `testAllFunctions()`
-Tests all hotkey functions and returns results.
-
-**Returns:** Test results object
-
 ### Data Management
 
 #### `populateHotkeys(fkeys, title, options)`
@@ -259,14 +254,7 @@ Hotkey snapshots are written by Profile State to the crash-recovery record; show
 
 ## Testing
 
-### Browser Tests
-Run `test-hotkeys-module-browser.js` for browser-based testing.
-
-### Interactive Tests
-Use `test-hotkeys-module-page.html` for interactive testing.
-
-### Function Tests
-Call `testAllFunctions()` to test all hotkey functions.
+Hotkey assignment, playback, deletion, and tab persistence are covered in `tests/e2e/seeded/hotkeys/`.
 
 ## Error Handling
 
@@ -335,19 +323,6 @@ The module includes comprehensive error handling:
 - Check song ID validity
 - Verify database connection
 - Test playback function availability
-
-### Debug Functions
-
-```javascript
-// Test all functions
-hotkeys.testAllFunctions();
-
-// Check hotkey data
-console.log(hotkeys.getHotkeyData());
-
-// Validate configuration
-console.log(hotkeys.validateHotkeyData(data));
-```
 
 ## Future Enhancements
 

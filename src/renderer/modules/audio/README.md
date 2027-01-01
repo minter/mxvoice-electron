@@ -24,7 +24,7 @@ Available methods/functions:
 - Controls: `stopPlaying(fadeOut = false)`, `pausePlaying(fadeOut = false)`
 - UI helpers: `resetUIState()`, `showPlayButton()`, `showPauseButton()`, `loop_on(bool)`
 - Cache management: `initializeMusicDirectoryCache()`, `updateMusicDirectoryCache(newDirectory)`
-- Diagnostics: `test()`, `getInfo()`
+- Module information from `getInfo()`
 
 ## Usage
 
@@ -36,8 +36,6 @@ audio.playSongFromId('123');
 audio.stopPlaying(true);
 audio.resetUIState();
 
-// Diagnostics
-const testResults = audio.test();
 const info = audio.getInfo();
 ```
 

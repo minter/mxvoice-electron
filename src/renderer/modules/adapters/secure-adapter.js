@@ -114,64 +114,6 @@ export const secureFileDialog = {
     invokeSecureAPI('app', 'showDirectoryPicker', [defaultPath, preferenceKey])
 };
 
-/**
- * Test the secure adapter functionality
- * @returns {Object} Test results
- */
-export function testSecureAdapter() {
-  const results = {
-    module: 'secure-adapter',
-    passed: 0,
-    failed: 0,
-    tests: [],
-    warnings: []
-  };
-
-  debugLog?.info('🧪 Testing Secure Adapter...');
-
-  // Test API availability detection
-  try {
-    if (window.secureElectronAPI) {
-      debugLog?.info('✅ Secure API detected');
-      results.passed++;
-      results.tests.push({ name: 'secureAPIDetected', success: true });
-    } else {
-      debugLog?.warn('⚠️ Secure API not detected');
-      results.warnings.push('Secure API not available');
-    }
-  } catch (error) {
-    debugLog?.error('❌ API detection failed:', error);
-    results.failed++;
-    results.tests.push({ name: 'apiDetection', success: false, error: error.message });
-  }
-
-  // Test adapter methods
-  const adapters = [secureDatabase, secureFileSystem, securePath, secureStore, secureAudio];
-  adapters.forEach(adapter => {
-    const adapterName = adapter.constructor.name || 'Unknown';
-    const methods = Object.getOwnPropertyNames(Object.getPrototypeOf(adapter))
-      .filter(name => name !== 'constructor' && typeof adapter[name] === 'function');
-    
-    methods.forEach(method => {
-      try {
-        if (typeof adapter[method] === 'function') {
-          results.passed++;
-          results.tests.push({ name: `${adapterName}.${method}`, success: true });
-        } else {
-          results.failed++;
-          results.tests.push({ name: `${adapterName}.${method}`, success: false, error: 'Not a function' });
-        }
-      } catch (error) {
-        results.failed++;
-        results.tests.push({ name: `${adapterName}.${method}`, success: false, error: error.message });
-      }
-    });
-  });
-
-  debugLog?.info(`📊 Secure Adapter Test Results: ${results.passed} passed, ${results.failed} failed`);
-  return results;
-}
-
 // Export all adapters
 export default {
   secureDatabase,
@@ -181,6 +123,5 @@ export default {
   secureAudio,
   secureUtilities,
   secureAnalytics,
-  secureFileDialog,
-  testSecureAdapter
+  secureFileDialog
 };

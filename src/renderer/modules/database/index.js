@@ -101,68 +101,6 @@ class DatabaseModule {
   }
 
   /**
-   * Test all database functions
-   * 
-   * @returns {Object} - Test results
-   */
-  test() {
-    const results = {
-      uiOperations: {},
-      databaseOperations: {}
-    };
-
-    // Test database operation functions
-    try {
-      if (typeof this.editCategory === 'function') {
-        results.databaseOperations.editCategory = '✅ Function exists';
-      } else {
-        results.databaseOperations.editCategory = '❌ Function missing';
-      }
-
-      if (typeof this.deleteCategory === 'function') {
-        results.databaseOperations.deleteCategory = '✅ Function exists';
-      } else {
-        results.databaseOperations.deleteCategory = '❌ Function missing';
-      }
-
-      if (typeof this.addNewCategory === 'function') {
-        results.databaseOperations.addNewCategory = '✅ Function exists';
-      } else {
-        results.databaseOperations.addNewCategory = '❌ Function missing';
-      }
-
-      if (typeof this.saveEditedSong === 'function') {
-        results.databaseOperations.saveEditedSong = '✅ Function exists';
-      } else {
-        results.databaseOperations.saveEditedSong = '❌ Function missing';
-      }
-
-      if (typeof this.saveNewSong === 'function') {
-        results.databaseOperations.saveNewSong = '✅ Function exists';
-      } else {
-        results.databaseOperations.saveNewSong = '❌ Function missing';
-      }
-
-      if (typeof this.deleteSong === 'function') {
-        results.databaseOperations.deleteSong = '✅ Function exists';
-      } else {
-        results.databaseOperations.deleteSong = '❌ Function missing';
-      }
-
-      if (typeof this.getSongById === 'function') {
-        results.databaseOperations.getSongById = '✅ Function exists';
-      } else {
-        results.databaseOperations.getSongById = '❌ Function missing';
-      }
-
-    } catch (error) {
-      results.databaseOperations.error = `❌ Error: ${error.message}`;
-    }
-
-    return results;
-  }
-
-  /**
    * Get module information
    * 
    * @returns {Object} - Module information

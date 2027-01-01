@@ -414,41 +414,7 @@ class ThemeManagementModule {
       isLightTheme: this.isLightTheme.bind(this),
       isAutoTheme: this.isAutoTheme.bind(this),
       refreshTheme: this.refreshTheme.bind(this),
-      testThemeSwitch: this.testThemeSwitch.bind(this),
     };
-  }
-
-  /**
-   * Test all theme management functions
-   *
-   * @returns {Object} - Test results
-   */
-  test() {
-    const results = {};
-
-    // Test each function
-    const functions = [
-      'initThemeManagement',
-      'setUserTheme',
-      'getCurrentTheme',
-      'getUserThemePreference',
-      'getSystemTheme',
-      'isDarkTheme',
-      'isLightTheme',
-      'isAutoTheme',
-      'refreshTheme',
-      'testThemeSwitch',
-    ];
-
-    for (const funcName of functions) {
-      if (typeof this[funcName] === 'function') {
-        results[funcName] = '✅ Function exists';
-      } else {
-        results[funcName] = '❌ Function missing';
-      }
-    }
-
-    return results;
   }
 
   /**
@@ -468,36 +434,6 @@ class ThemeManagementModule {
         effectiveTheme: this.effectiveTheme,
       },
     };
-  }
-
-  /**
-   * Test theme switching (for debugging)
-   * @param {string} theme - Theme to test ('light', 'dark', or 'auto')
-   */
-  async testThemeSwitch(theme) {
-    debugLog?.info('Testing theme switch', { theme });
-            debugLog.info(`🧪 Testing theme switch to: ${theme}`, { 
-          module: 'theme-management', 
-          function: 'testThemeSwitch',
-          targetTheme: theme 
-        });
-    
-    try {
-      const result = await this.setUserTheme(theme);
-              debugLog.info(`✅ Theme switch result:`, { 
-          module: 'theme-management', 
-          function: 'testThemeSwitch',
-          result: result 
-        });
-      return result;
-    } catch (error) {
-              debugLog.error(`❌ Theme switch failed`, { 
-          module: 'theme-management', 
-          function: 'testThemeSwitch',
-          error: error.message 
-        });
-      return { success: false, error: error.message };
-    }
   }
 }
 
@@ -523,8 +459,6 @@ export const isAutoTheme =
   themeManagementModule.isAutoTheme.bind(themeManagementModule);
 export const refreshTheme =
   themeManagementModule.refreshTheme.bind(themeManagementModule);
-export const testThemeSwitch =
-  themeManagementModule.testThemeSwitch.bind(themeManagementModule);
 
 // Default export for module loading
 export default themeManagementModule;
