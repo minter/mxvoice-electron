@@ -343,46 +343,16 @@ async function deleteCategoryUI(event, code, description) {
   event.preventDefault();
   
   try {
-    // Use custom confirmation dialog
-    if (typeof customConfirm === 'function') {
-      const confirmed = await customConfirm(
-        `Are you sure you want to delete "${description}" from Mx. Voice permanently? All songs in this category will be changed to the category "Uncategorized."`,
-        'Delete Category'
-      );
-      
-      if (confirmed) {
-        debugLog?.info(`Deleting category ${code}`, { module: 'categories', function: 'deleteCategoryUI', code: code });
-        
-        const result = await categoryOperations.deleteCategory(code, description);
-        if (result.success) {
-          debugLog?.info(`✅ Category ${code} deleted successfully`, { module: 'categories', function: 'deleteCategoryUI', code: code });
-          await populateCategorySelect();
-          await populateCategoriesModal(true); // Preserve scroll position
-          return result;
-        } else {
-          throw new Error('Failed to delete category');
-        }
-      }
-      // User cancelled
-      return;
-    } else {
-      // Fallback to native confirm
-      if (confirm(`Are you sure you want to delete "${description}" from Mx. Voice permanently? All songs in this category will be changed to the category "Uncategorized."`)) {
-        debugLog?.info(`Deleting category ${code}`, { module: 'categories', function: 'deleteCategoryUI', code: code });
-        
-        const result = await categoryOperations.deleteCategory(code, description);
-        if (result.success) {
-          debugLog?.info(`✅ Category ${code} deleted successfully`, { module: 'categories', function: 'deleteCategoryUI', code: code });
-          await populateCategorySelect();
-          await populateCategoriesModal(true); // Preserve scroll position
-          return result;
-        } else {
-          throw new Error('Failed to delete category');
-        }
-      }
-      // User cancelled
-      return;
-    }
+    const message = `Are you sure you want to delete "${description}" from Mx. Voice permanently? All songs in this category will be changed to the category "Uncategorized."`;
+    const confirmed = typeof customConfirm === 'function'
+      ? await customConfirm(message, 'Delete Category')
+      : confirm(message);
+    if (!confirmed) return;
+
+    const result = await categoryOperations.deleteCategory(code, description);
+    await populateCategorySelect();
+    await populateCategoriesModal(true); // Preserve scroll position
+    return result;
   } catch (error) {
     debugLog?.error('❌ Error deleting category:', { module: 'categories', function: 'deleteCategoryUI', error: error });
     throw error;

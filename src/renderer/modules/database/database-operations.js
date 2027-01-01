@@ -9,6 +9,7 @@
  */
 
 // Import secure adapters for Phase 2 migration
+import { deleteCategory } from '../categories/category-operations.js';
 import { secureDatabase } from '../adapters/secure-adapter.js';
 
 // Import debug logger
@@ -64,56 +65,6 @@ async function editCategory(code, description) {
     debugLog?.error('Edit category error', { 
       module: 'database-operations',
       function: 'editCategory',
-      code: code,
-      error: error.message
-    });
-    throw error;
-  }
-}
-
-/**
- * Delete category from the database
- * Deletes a category and moves all songs to "Uncategorized"
- * 
- * @param {string} code - Category code to delete
- * @param {string} description - Category description for confirmation
- * @returns {Promise<Object>} - Result of the operation
- */
-async function deleteCategory(code, description) {
-  try {
-    debugLog?.debug('Deleting category', { 
-      module: 'database-operations',
-      function: 'deleteCategory',
-      code: code,
-      description: description
-    });
-
-    // The delete-category IPC handler handles ensuring UNC exists and reassigning songs
-    const result = await secureDatabase.deleteCategory(code);
-
-    if (result.success !== false) {
-      debugLog?.info(`Category ${code} deleted successfully`, {
-        module: 'database-operations',
-        function: 'deleteCategory',
-        code: code,
-        description: description,
-        changes: result.changes || result.data?.changes
-      });
-      return result;
-    } else {
-      const error = new Error(result.error || 'Failed to delete category');
-      debugLog?.warn('Failed to delete category', {
-        module: 'database-operations',
-        function: 'deleteCategory',
-        code: code,
-        error: error.message
-      });
-      throw error;
-    }
-  } catch (error) {
-    debugLog?.error('Delete category error', { 
-      module: 'database-operations',
-      function: 'deleteCategory',
       code: code,
       error: error.message
     });

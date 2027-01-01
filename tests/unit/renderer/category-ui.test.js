@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const customConfirm = vi.fn();
+vi.mock('../../../src/renderer/modules/utils/index.js', () => ({ customConfirm }));
+
 const ops = {
   getCategories: vi.fn(),
   editCategory: vi.fn(),
@@ -72,6 +75,20 @@ describe('category modal UI', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     elements.clear();
+  });
+
+  it('only deletes and refreshes after confirmation', async () => {
+    const event = { preventDefault: vi.fn() };
+    customConfirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await ui.deleteCategoryUI(event, 'GAME', 'Games');
+    expect(ops.deleteCategory).not.toHaveBeenCalled();
+    expect(ops.getCategories).not.toHaveBeenCalled();
+
+    ops.deleteCategory.mockResolvedValue({ success: true });
+    ops.getCategories.mockResolvedValue({ success: true, data: [] });
+    await ui.deleteCategoryUI(event, 'GAME', 'Games');
+    expect(ops.deleteCategory).toHaveBeenCalledExactlyOnceWith('GAME', 'Games');
+    expect(ops.getCategories).toHaveBeenCalledTimes(2);
   });
 
   it('rejects blank descriptions before database access', async () => {
