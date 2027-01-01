@@ -1,55 +1,83 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { createBackupMetadataCoordinator } from '../../../src/main/modules/backup-metadata-coordinator.js';
 
-function createHarness(overrides = {}) {
-  const fs = {
-    constants: { F_OK: 1, R_OK: 2 },
-    promises: {
-      writeFile: vi.fn(), access: vi.fn(), rename: vi.fn(), unlink: vi.fn()
-    }
-  };
-  const coordinator = createBackupMetadataCoordinator({
-    fs,
-    getMetadataPath: (profile) => `/backups/${profile}/metadata.json`,
-    pathExists: vi.fn().mockResolvedValue(false),
-    getDebugLog: () => null,
-    ...overrides
+let dir, file, lock;
+beforeEach(async () => {
+  dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'mxvoice-metadata-'));
+  file = path.join(dir, 'metadata.json');
+  lock = file + '.lock';
+});
+afterEach(() => fs.promises.rm(dir, { recursive: true, force: true }));
+
+function createCoordinator(options = {}) {
+  return createBackupMetadataCoordinator({
+    fs, getMetadataPath: () => file, getDebugLog: () => null, pollMs: 1, ...options
   });
-  return { coordinator, fs };
 }
 
 describe('backup metadata coordinator', () => {
-  it('writes through a verified temporary file before renaming', async () => {
-    const { coordinator, fs } = createHarness();
-    await coordinator.writeAtomic('/metadata.json', { backups: [] });
-    expect(fs.promises.writeFile).toHaveBeenCalledWith('/metadata.json.tmp', expect.any(String), 'utf8');
-    expect(fs.promises.rename).toHaveBeenCalledWith('/metadata.json.tmp', '/metadata.json');
-    expect(fs.promises.access).toHaveBeenCalledTimes(2);
+  it('leaves the last good file intact and removes its own temp on rename failure', async () => {
+    await createCoordinator().writeAtomic(file, { backups: ['original'] });
+    const rename = vi.fn().mockRejectedValue(new Error('rename failed'));
+    const coordinator = createCoordinator({ fs: { promises: { ...fs.promises, rename } } });
+    await expect(coordinator.writeAtomic(file, { backups: [] })).rejects.toThrow('rename failed');
+    expect(JSON.parse(await fs.promises.readFile(file, 'utf8'))).toEqual({ backups: ['original'] });
+    expect(await fs.promises.readdir(dir)).toEqual(['metadata.json']);
   });
 
-  it('always removes the profile lock after an operation', async () => {
-    const { coordinator, fs } = createHarness();
-    await expect(coordinator.withLock('Show', async () => 'done')).resolves.toBe('done');
-    expect(fs.promises.unlink).toHaveBeenCalledWith('/backups/Show/metadata.json.lock');
+  it('only one simultaneous contender can acquire the lock, and the loser leaves it intact', async () => {
+    const release = Promise.withResolvers();
+    const operation = vi.fn(() => release.promise);
+    const compete = () => createCoordinator({ lockWaitMs: 0 }).withLock('Show', operation);
+    const attempts = [compete(), compete()];
+    try {
+      await expect(Promise.race(attempts)).rejects.toThrow('Timeout waiting for metadata lock');
+      expect(await fs.promises.stat(lock)).toBeTruthy();
+    } finally {
+      release.resolve();
+      await Promise.allSettled(attempts);
+    }
+    expect(operation).toHaveBeenCalledTimes(1);
+    expect(fs.existsSync(lock)).toBe(false);
   });
 
-  it('serializes queued operations for the same profile', async () => {
-    const { coordinator } = createHarness();
+  it('never unlinks a lock on an acquisition error other than contention', async () => {
+    const error = Object.assign(new Error('denied'), { code: 'EACCES' });
+    const unlink = vi.fn();
+    const coordinator = createCoordinator({ fs: { promises: { open: vi.fn().mockRejectedValue(error), unlink } } });
+    await expect(coordinator.withLock('Show', vi.fn())).rejects.toBe(error);
+    expect(unlink).not.toHaveBeenCalled();
+  });
+
+  it('closes the handle and releases only its own lock when writing the PID fails', async () => {
+    const handle = { writeFile: vi.fn().mockRejectedValue(new Error('disk full')), close: vi.fn() };
+    const open = vi.fn().mockResolvedValue(handle);
+    const unlink = vi.fn();
+    const operation = vi.fn();
+    const coordinator = createCoordinator({ fs: { promises: { open, unlink } } });
+    await expect(coordinator.withLock('Show', operation)).rejects.toThrow('disk full');
+    expect(open).toHaveBeenCalledWith(lock, 'wx');
+    expect(handle.close).toHaveBeenCalledBefore(unlink);
+    expect(unlink).toHaveBeenCalledExactlyOnceWith(lock);
+    expect(operation).not.toHaveBeenCalled();
+  });
+
+  it('releases a failed operation and runs the next queued operation on the same path', async () => {
+    const coordinator = createCoordinator();
     const order = [];
-    let releaseFirst;
-    let signalFirstStarted;
-    const firstStarted = new Promise((resolve) => { signalFirstStarted = resolve; });
     const first = coordinator.queueOperation('Show', async () => {
-      order.push('first-start');
-      signalFirstStarted();
-      await new Promise((resolve) => { releaseFirst = resolve; });
-      order.push('first-end');
+      order.push('start');
+      expect(await fs.promises.readFile(lock, 'utf8')).toBe(String(process.pid));
+      order.push('end');
+      throw new Error('failed update');
     });
-    const second = coordinator.queueOperation('Show', async () => { order.push('second'); });
-    await firstStarted;
-    expect(order).toEqual(['first-start']);
-    releaseFirst();
-    await Promise.all([first, second]);
-    expect(order).toEqual(['first-start', 'first-end', 'second']);
+    const next = coordinator.queueOperation('Show!', async () => order.push('next'));
+    await expect(first).rejects.toThrow('failed update');
+    await next;
+    expect(order).toEqual(['start', 'end', 'next']);
+    expect(fs.existsSync(lock)).toBe(false);
   });
 });

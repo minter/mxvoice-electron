@@ -3,7 +3,6 @@ function createBackupDirectoryScanner({
   path,
   getBackupDirectory,
   getMetadataPath,
-  pathExists,
   writeMetadata,
   getDebugLog
 }) {
@@ -40,7 +39,6 @@ function createBackupDirectoryScanner({
   async function rebuildMetadata(profileName) {
     const backupDirectory = getBackupDirectory(profileName);
     const metadata = { profileName, backups: [], lastBackup: null, backupCount: 0 };
-    if (!await pathExists(backupDirectory)) return metadata;
 
     try {
       const entries = await fs.promises.readdir(backupDirectory, { withFileTypes: true });
@@ -66,7 +64,7 @@ function createBackupDirectoryScanner({
         module: 'backup-directory-scanner', function: 'rebuildMetadata',
         profileName, error: error.message
       });
-      return metadata;
+      throw error;
     }
   }
 

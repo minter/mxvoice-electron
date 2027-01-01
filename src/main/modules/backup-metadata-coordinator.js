@@ -1,71 +1,58 @@
-function createBackupMetadataCoordinator({ fs, getMetadataPath, pathExists, getDebugLog, lockWaitMs = 5000, pollMs = 100 }) {
-  const operationQueues = new Map();
+import { writeJsonAtomic } from './atomic-json-file.js';
 
-  async function writeAtomic(metadataPath, data) {
-    const tempPath = `${metadataPath}.tmp`;
-    try {
-      await fs.promises.writeFile(tempPath, JSON.stringify(data, null, 2), 'utf8');
-      await fs.promises.access(tempPath, fs.constants.F_OK | fs.constants.R_OK);
-      await fs.promises.rename(tempPath, metadataPath);
-      await fs.promises.access(metadataPath, fs.constants.F_OK | fs.constants.R_OK);
-    } catch (error) {
-      try { await fs.promises.unlink(tempPath); } catch { /* best-effort cleanup */ }
-      throw error;
-    }
-  }
+function createBackupMetadataCoordinator({ fs, getMetadataPath, getDebugLog, lockWaitMs = 5000, pollMs = 100 }) {
+  const pending = new Map();
 
   async function withLock(profileName, operation) {
     const lockPath = `${getMetadataPath(profileName)}.lock`;
-    const startedAt = Date.now();
-    while (await pathExists(lockPath)) {
-      if (Date.now() - startedAt > lockWaitMs) throw new Error('Timeout waiting for metadata lock');
-      await new Promise((resolve) => setTimeout(resolve, pollMs));
-    }
-
-    try {
-      await fs.promises.writeFile(lockPath, process.pid.toString(), 'utf8');
+    const deadline = Date.now() + lockWaitMs;
+    let handle;
+    while (!handle) {
       try {
-        return await operation();
-      } finally {
-        try {
-          await fs.promises.unlink(lockPath);
-        } catch (error) {
-          getDebugLog()?.warn('Failed to remove metadata lock', {
-            module: 'backup-metadata-coordinator', function: 'withLock', error: error.message
-          });
-        }
-      }
-    } catch (error) {
-      try { await fs.promises.unlink(lockPath); } catch { /* best-effort cleanup */ }
-      throw error;
-    }
-  }
-
-  async function processQueue(profileName) {
-    const queue = operationQueues.get(profileName);
-    while (queue.length > 0) {
-      const { operation, resolve, reject } = queue[0];
-      try {
-        resolve(await withLock(profileName, operation));
+        handle = await fs.promises.open(lockPath, 'wx');
       } catch (error) {
-        reject(error);
-      } finally {
-        queue.shift();
+        if (error.code !== 'EEXIST') throw error;
+        if (Date.now() >= deadline) throw new Error('Timeout waiting for metadata lock', { cause: error });
+        await new Promise(resolve => setTimeout(resolve, pollMs));
       }
     }
-    operationQueues.delete(profileName);
+
+    // Only the caller that created the lock can release it, even on a PID write failure.
+    try {
+      try {
+        await handle.writeFile(String(process.pid), 'utf8');
+      } finally {
+        await handle.close();
+      }
+      return await operation();
+    } finally {
+      try {
+        await fs.promises.unlink(lockPath);
+      } catch (error) {
+        getDebugLog()?.warn('Failed to remove metadata lock', {
+          module: 'backup-metadata-coordinator', function: 'withLock', error: error.message
+        });
+      }
+    }
   }
 
   function queueOperation(profileName, operation) {
-    if (!operationQueues.has(profileName)) operationQueues.set(profileName, []);
-    const queue = operationQueues.get(profileName);
-    return new Promise((resolve, reject) => {
-      queue.push({ operation, resolve, reject });
-      if (queue.length === 1) processQueue(profileName);
+    const key = getMetadataPath(profileName);
+    const previous = pending.get(key) ?? Promise.resolve();
+    const run = () => withLock(profileName, operation);
+    // A rejected operation reports to its caller but doesn't block the next one.
+    const current = previous.then(run, run);
+    pending.set(key, current);
+    return current.finally(() => {
+      if (pending.get(key) === current) pending.delete(key);
     });
   }
 
-  return { queueOperation, withLock, writeAtomic };
+  return {
+    queueOperation,
+    withLock,
+    writeAtomic: (file, value) => writeJsonAtomic(file, value, { fs })
+  };
 }
 
 export { createBackupMetadataCoordinator };

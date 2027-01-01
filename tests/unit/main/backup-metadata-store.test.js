@@ -1,49 +1,76 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createBackupMetadataStore } from '../../../src/main/modules/backup-metadata-store.js';
 
-function createHarness(overrides = {}) {
-  const fs = { promises: { readFile: vi.fn(), writeFile: vi.fn() } };
-  const coordinator = {
-    queueOperation: (_profile, operation) => operation(),
-    writeAtomic: vi.fn()
-  };
+const file = '/backups/Show/metadata.json';
+const missing = Object.assign(new Error('missing'), { code: 'ENOENT' });
+function createHarness() {
+  const stat = vi.fn();
+  const readFile = vi.fn();
+  const writeAtomic = vi.fn();
+  const queueOperation = vi.fn((_profile, operation) => operation());
+  const rebuildMetadata = vi.fn().mockResolvedValue({ backups: [], rebuilt: true });
   const store = createBackupMetadataStore({
-    fs,
-    getMetadataPath: (profile) => `/backups/${profile}/metadata.json`,
-    pathExists: vi.fn().mockResolvedValue(false),
-    coordinator,
-    rebuildMetadata: vi.fn().mockResolvedValue({ backups: [] }),
+    fs: { promises: { stat, readFile } },
+    getMetadataPath: () => file,
+    coordinator: { queueOperation, writeAtomic },
+    rebuildMetadata,
     getDebugLog: () => null,
-    retryDelay: vi.fn(),
-    ...overrides
+    retryDelay: vi.fn()
   });
-  return { coordinator, fs, store };
+  return { store, stat, readFile, writeAtomic, queueOperation, rebuildMetadata };
 }
 
 describe('backup metadata store', () => {
-  it('reads and validates primary metadata', async () => {
-    const { fs, store } = createHarness();
-    fs.promises.readFile.mockResolvedValue(JSON.stringify({ backups: [{ id: 'one' }] }));
-    await expect(store.readSafe('Show')).resolves.toEqual({ backups: [{ id: 'one' }] });
+  it('lists a new profile without trying to lock a missing directory', async () => {
+    const { store, stat, queueOperation } = createHarness();
+    stat.mockRejectedValue(missing);
+    await expect(store.readSafe('Show')).resolves.toMatchObject({ backups: [], backupCount: 0 });
+    expect(queueOperation).not.toHaveBeenCalled();
   });
 
-  it('restores valid backup metadata after a primary failure', async () => {
-    const pathExists = vi.fn().mockResolvedValue(true);
-    const { fs, store } = createHarness({ pathExists });
-    fs.promises.readFile
-      .mockRejectedValueOnce(new Error('corrupt'))
-      .mockResolvedValueOnce(JSON.stringify({ backups: [] }));
-    await expect(store.readSafe('Show')).resolves.toEqual({ backups: [] });
-    expect(fs.promises.writeFile).toHaveBeenCalledWith(
-      '/backups/Show/metadata.json', expect.any(String), 'utf8'
-    );
+  it('backs up the validated generation once before an in-place update', async () => {
+    const { store, readFile, writeAtomic, queueOperation } = createHarness();
+    readFile.mockResolvedValue('{"backups":[1]}');
+    const snapshots = [];
+    writeAtomic.mockImplementation((target, value) => snapshots.push([target, structuredClone(value)]));
+    await store.update('Show', metadata => {
+      metadata.backups.push(2);
+      return metadata;
+    });
+    expect(queueOperation).toHaveBeenCalledTimes(1);
+    expect(snapshots).toEqual([[file + '.bak', { backups: [1] }], [file, { backups: [1, 2] }]]);
+  });
+
+  it.each(['{', '{"backups":false}'])('restores valid .bak after invalid primary %s', async data => {
+    const { store, readFile, writeAtomic, queueOperation } = createHarness();
+    readFile.mockResolvedValueOnce(data).mockResolvedValueOnce('{"backups":[1]}');
+    await expect(store.readSafe('Show')).resolves.toEqual({ backups: [1] });
+    expect(queueOperation).toHaveBeenCalledTimes(1);
+    expect(writeAtomic).toHaveBeenCalledExactlyOnceWith(file, { backups: [1] });
+  });
+
+  it('never replaces unreadable metadata with an older copy', async () => {
+    const { store, readFile, writeAtomic, rebuildMetadata } = createHarness();
+    readFile.mockRejectedValue(Object.assign(new Error('busy'), { code: 'EBUSY' }));
+    await expect(store.readSafe('Show')).rejects.toThrow('busy');
+    expect(readFile).toHaveBeenCalledTimes(1);
+    expect(writeAtomic).not.toHaveBeenCalled();
+    expect(rebuildMetadata).not.toHaveBeenCalled();
+  });
+
+  it('never treats a failed .bak write as primary corruption', async () => {
+    const { store, readFile, writeAtomic, rebuildMetadata } = createHarness();
+    readFile.mockResolvedValue('{"backups":[1]}');
+    writeAtomic.mockRejectedValue(new Error('disk full'));
+    await expect(store.update('Show', m => m)).rejects.toThrow('disk full');
+    expect(writeAtomic.mock.calls.map(([target]) => target)).toEqual(Array(3).fill(file + '.bak'));
+    expect(rebuildMetadata).not.toHaveBeenCalled();
   });
 
   it('rebuilds when primary and backup metadata are unavailable', async () => {
-    const rebuildMetadata = vi.fn().mockResolvedValue({ backups: [], rebuilt: true });
-    const { fs, store } = createHarness({ rebuildMetadata });
-    fs.promises.readFile.mockRejectedValue(new Error('missing'));
+    const { store, readFile, rebuildMetadata } = createHarness();
+    readFile.mockRejectedValue(missing);
     await expect(store.readSafe('Show')).resolves.toMatchObject({ rebuilt: true });
-    expect(rebuildMetadata).toHaveBeenCalledWith('Show', expect.any(Error));
+    expect(rebuildMetadata).toHaveBeenCalledExactlyOnceWith('Show');
   });
 });

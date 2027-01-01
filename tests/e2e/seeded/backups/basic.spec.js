@@ -108,7 +108,7 @@ test.describe('Profile Backups - basic', () => {
               fs.rmSync(entryPath, { recursive: true, force: true });
             } else if (entry === 'backup-metadata.json' || 
                        entry === 'backup-metadata.json.bak' || 
-                       entry === 'backup-metadata.lock') {
+                       entry === 'backup-metadata.json.lock') {
               fs.unlinkSync(entryPath);
             }
           } catch (error) {
@@ -206,7 +206,6 @@ test.describe('Profile Backups - basic', () => {
   test('backup metadata file is created atomically', async () => {
     // This test verifies that metadata writes are atomic (no .tmp files should remain)
     const metadataFile = path.join(backupDir, 'backup-metadata.json');
-    const tempFile = path.join(backupDir, 'backup-metadata.json.tmp');
 
     // Create a backup
     await createBackupAndWait(app, page, backupDir, profileDir);
@@ -215,7 +214,9 @@ test.describe('Profile Backups - basic', () => {
     expect(fs.existsSync(metadataFile)).toBe(true);
 
     // Verify no temp file remains (atomic write completed)
-    expect(fs.existsSync(tempFile)).toBe(false);
+    expect(fs.readdirSync(backupDir).filter(name =>
+      /^backup-metadata\.json(?:\.bak)?\.tmp(?:-|$)/.test(name)
+    )).toEqual([]);
 
     // Verify metadata is valid
     const metadata = JSON.parse(fs.readFileSync(metadataFile, 'utf8'));
@@ -231,21 +232,13 @@ test.describe('Profile Backups - basic', () => {
     // Create a backup
     await createBackupAndWait(app, page, backupDir, profileDir);
 
-    // Verify backup file exists (created before each write)
-    // Note: The .bak file is created before writes, so it may not exist if no previous metadata existed
-    // Instead, verify the metadata file exists and is valid
-    expect(fs.existsSync(metadataFile)).toBe(true);
     const metadata = JSON.parse(fs.readFileSync(metadataFile, 'utf8'));
-    expect(metadata).toHaveProperty('backups');
     expect(metadata.backups.length).toBeGreaterThan(0);
-    
-    // If backup file exists, verify it's valid
-    if (fs.existsSync(backupFile)) {
-
-      // Verify backup file is valid JSON
-      const backupMetadata = JSON.parse(fs.readFileSync(backupFile, 'utf8'));
-      expect(backupMetadata).toHaveProperty('profileName');
-    }
+    const backup = JSON.parse(fs.readFileSync(backupFile, 'utf8'));
+    expect(backup.profileName).toBe('Default User');
+    expect(backup.backups).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: metadata.backups[0].id })
+    ]));
   });
 
   test('can open backup settings dialog', async () => {
@@ -385,16 +378,7 @@ test.describe('Profile Backups - basic', () => {
     // Ensure we have a backup by creating one
     await createBackupAndWait(app, page, backupDir, profileDir);
 
-    // Verify metadata file exists (backup file may or may not exist depending on timing)
     expect(fs.existsSync(metadataFile)).toBe(true);
-    
-    // Create backup file if it doesn't exist (by reading and writing it)
-    if (!fs.existsSync(backupFile) && fs.existsSync(metadataFile)) {
-      const metadata = fs.readFileSync(metadataFile, 'utf8');
-      fs.writeFileSync(backupFile, metadata, 'utf8');
-    }
-    
-    // Verify backup file exists now
     expect(fs.existsSync(backupFile)).toBe(true);
 
     // Corrupt the primary metadata file
@@ -557,12 +541,8 @@ test.describe('Profile Backups - basic', () => {
     expect(fs.existsSync(metadataFile)).toBe(true);
 
     // Verify lock file doesn't exist (should be cleaned up)
-    const lockFile = path.join(backupDir, 'backup-metadata.lock');
-    // Lock file may or may not exist depending on timing, but if it exists it should be valid
-    if (fs.existsSync(lockFile)) {
-      const lockContent = fs.readFileSync(lockFile, 'utf8');
-      expect(lockContent).toBeTruthy();
-    }
+    const lockFile = path.join(backupDir, 'backup-metadata.json.lock');
+    await expect.poll(() => fs.existsSync(lockFile)).toBe(false);
   });
 });
 

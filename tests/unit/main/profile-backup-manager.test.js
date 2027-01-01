@@ -316,3 +316,30 @@ describe('profile backup manager orchestration', () => {
     });
   });
 });
+
+it('retention keeps backups committed while an expired directory is removed', async () => {
+  const profile = 'Retention race';
+  const dir = manager.getBackupDirectory(profile);
+  const file = path.join(dir, 'backup-metadata.json');
+  const expired = { id: 'backup-2020-01-01T00-00-00-000Z', timestamp: 1 };
+  const current = { id: 'backup-2026-01-01T00-00-00-000Z', timestamp: Date.now() };
+  const incoming = { id: 'backup-2026-01-01T00-00-00-001Z', timestamp: current.timestamp + 1 };
+  await fs.promises.mkdir(path.join(dir, expired.id), { recursive: true });
+  await manager.writeMetadataAtomic(file, { backups: [current, expired] });
+
+  const remove = fs.promises.rm;
+  const spy = vi.spyOn(fs.promises, 'rm').mockImplementation(async (target, options) => {
+    await remove(target, options);
+    if (target === path.join(dir, expired.id)) {
+      await manager.writeMetadataAtomic(file, { backups: [incoming, current, expired] });
+    }
+  });
+  try {
+    expect(await manager.cleanupOldBackups(profile, 1, 7 * 86400000)).toEqual({ success: true, deletedCount: 1 });
+    expect(JSON.parse(await fs.promises.readFile(file, 'utf8'))).toMatchObject({
+      backups: [incoming, current], backupCount: 2, lastBackup: incoming.timestamp
+    });
+  } finally {
+    spy.mockRestore();
+  }
+});
