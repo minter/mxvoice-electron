@@ -82,6 +82,14 @@ afterEach(() => {
 });
 
 describe('show store', () => {
+  it('queues a profile snapshot behind the first show write', async () => {
+    addProfile('Original');
+    const opening = store.load('Original');
+    const copy = store.withStableShows('Original', () => snapshot('Original'));
+    const { doc } = await opening;
+    expect(JSON.parse((await copy)['shows.json'])).toEqual(doc);
+  });
+
   describe('migrated show id', () => {
     it('is stable across peek() calls and equals the id load() writes', async () => {
       addProfile('p', { 'state.json': fs.readFileSync(FIXTURE, 'utf8') });

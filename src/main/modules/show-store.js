@@ -337,7 +337,8 @@ export function createShowStore({
     });
   }
 
-  return { load, peek, resetUnreadable, save };
+  // A profile copy must see the first committed shows.json and its matching previous generation.
+  return { load, peek, resetUnreadable, save, withStableShows: serialized };
 }
 
 export default { createShowStore, ShowStoreError };

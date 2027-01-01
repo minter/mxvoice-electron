@@ -882,6 +882,7 @@ export function createShowSession({
   return {
     state,
     closeSummary,
+    withStableShows: showStore.withStableShows,
     open,
     startEmpty,
     resolveRecovery,

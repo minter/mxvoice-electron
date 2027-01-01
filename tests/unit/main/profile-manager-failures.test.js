@@ -42,15 +42,25 @@ describe('profile manager failure recovery', () => {
     await expect(profiles.loadProfilePreferences('Wrapped')).resolves.toMatchObject({ font_size: 14 });
   });
 
+  it('duplicates committed shows and skips temporary atomic writes', async () => {
+    fs.writeFileSync(path.join(userDataDirectory, 'profiles.json'), JSON.stringify({
+      profiles: { Original: { name: 'Original' } }, metadata: { version: '1.0.0' }
+    }));
+    fs.mkdirSync(profileDirectory('Original'), { recursive: true });
+    for (const name of ['shows.json', 'shows.json.prev', 'shows.json.tmp-42-1', 'shows.json.tmp-42-1.prev']) {
+      fs.writeFileSync(path.join(profileDirectory('Original'), name), '{}');
+    }
+    await expect(profiles.duplicateProfile('Original', 'Copy')).resolves.toMatchObject({ success: true });
+    expect(fs.readdirSync(profileDirectory('Copy')).sort()).toEqual(['shows.json', 'shows.json.prev']);
+  });
+
   it('removes a partially copied target directory when duplication fails', async () => {
     fs.writeFileSync(path.join(userDataDirectory, 'profiles.json'), JSON.stringify({
       profiles: { Source: { name: 'Source' } }, metadata: { version: '1.0.0' }
     }));
     fs.mkdirSync(profileDirectory('Source'), { recursive: true });
     fs.writeFileSync(path.join(profileDirectory('Source'), 'preferences.json'), '{}');
-    const copyFailure = vi.spyOn(fs, 'copyFile').mockImplementation((_src, _dest, callback) => {
-      callback(new Error('copy interrupted'));
-    });
+    const copyFailure = vi.spyOn(fs.promises, 'copyFile').mockRejectedValue(new Error('copy interrupted'));
 
     await expect(profiles.duplicateProfile('Source', 'Target')).resolves.toEqual({
       success: false, error: 'copy interrupted'
