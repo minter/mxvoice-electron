@@ -14,7 +14,6 @@
 import { app, dialog, screen, autoUpdater as nativeAutoUpdater } from 'electron';
 import path from 'path';
 import fs from 'fs';
-import readlines from 'n-readlines';
 import Store from 'electron-store';
 import log from 'electron-log';
 import electronUpdater from 'electron-updater';
@@ -104,10 +103,6 @@ if (process.env.APP_TEST_MODE === '1') {
 }
 
 const appStartTime = Date.now();
-
-// Initialize Octokit for GitHub API (will be initialized after debugLog is available)
-let _octokit;
-
 
 // Profile context - set via command line arg or launcher
 let currentProfile = null;
@@ -271,23 +266,6 @@ debugLog.info('Main process starting...', {
 // 4.3.1: restore directory prefs that may have been wiped by the
 // pre-4.3.1 preferences-save bug. Strict no-op for valid configs.
 selfHealDirectoryPreferences({ store, app, debugLog });
-
-// Initialize Octokit for GitHub API now that debugLog is available
-import("@octokit/rest")
-  .then(({ Octokit }) => {
-    _octokit = new Octokit();
-    debugLog.info('Octokit module loaded successfully', { 
-      module: 'main', 
-      function: 'Octokit initialization' 
-    });
-  })
-  .catch(err => {
-    debugLog.error("Failed to load Octokit module", { 
-      module: 'main',
-      function: "Octokit initialization",
-      error: err.message 
-    });
-  });
 
 // Centralized Log Service for file persistence and export (inject preference getter)
 const logService = initMainLogService({ store, getDebugPreference });
@@ -570,46 +548,29 @@ async function checkFirstRun() {
 
 // Check old config
 function checkOldConfig() {
-  let config_path;
-  if (process.platform == 'darwin') {
-    config_path = path.join(app.getPath('home'), 'mrvoice.cfg');
+  let configPath;
+  if (process.platform === 'darwin') {
+    configPath = path.join(app.getPath('home'), 'mrvoice.cfg');
+  } else if (process.platform === 'win32') {
+    configPath = path.join('C:', 'mrvoice.cfg');
   }
-  else if (process.platform == 'win32') {
-    config_path = path.join('C:', 'mrvoice.cfg');
+
+  if (!configPath || !fs.existsSync(configPath)) return false;
+
+  debugLog.info('Found old Mr. Voice 2 config file at ' + configPath, {
+    function: 'checkOldConfig'
+  });
+  const settings = {};
+  for (const line of fs.readFileSync(configPath, 'utf8').split(/\r\n|\n|\r/)) {
+    const [key, value] = line.trim().split('::');
+    if (key && value) settings[key] = value;
   }
 
-  if (fs.existsSync(config_path)) {
-    // An old config file exists, we need to load the preferences
-    debugLog.info(`Found old Mr. Voice 2 config file at ${config_path}`, { 
-      function: "checkOldConfig" 
-    });
-    const old_settings = {};
-
-    const line_reader = new readlines(config_path);
-
-    let line;
-    while ((line = line_reader.next())) {
-      const [key, val] = line.toString().trim().split('::');
-      if (key && val) {
-        old_settings[key] = val;
-      }
-    }
-    store.set('database_directory', path.dirname(old_settings['db_file']));
-    store.set('music_directory', old_settings['filepath']);
-    store.set('hotkey_directory', old_settings['savedir']);
-    store.set('first_run_completed', true);
-    return true;
-
-    // Save renaming the old config file for final releases
-    // fs.rename(config_path, config_path + '.converted', function(err) {
-    //   if ( err ) debugLog.error('RENAME ERROR', { 
-    //     function: "checkOldConfig",
-    //     error: err.message 
-    //   });
-    // });
-  } else {
-    return false;
-  }
+  store.set('database_directory', path.dirname(settings.db_file));
+  store.set('music_directory', settings.filepath);
+  store.set('hotkey_directory', settings.savedir);
+  store.set('first_run_completed', true);
+  return true;
 }
 
 // Initialize analytics

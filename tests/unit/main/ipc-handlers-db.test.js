@@ -450,6 +450,49 @@ describe('add-category', () => {
   });
 });
 
+describe('delete-category', () => {
+  it('moves songs to Uncategorized and removes the category', async () => {
+    await expect(invoke('delete-category', 'GAME')).resolves.toEqual({
+      success: true,
+      data: { changes: 1 },
+    });
+
+    expect(db.get('SELECT description FROM categories WHERE code = ?', ['UNC']))
+      .toEqual({ description: 'Uncategorized' });
+    expect(db.get('SELECT code FROM categories WHERE code = ?', ['GAME'])).toBeNull();
+    expect(db.get('SELECT category FROM mrvoice WHERE filename = ?', ['anthrax.mp3']))
+      .toEqual({ category: 'UNC' });
+  });
+
+  it('rolls back all writes when the final deletion fails', async () => {
+    db.exec("CREATE TRIGGER reject_category_delete BEFORE DELETE ON categories " +
+      "WHEN OLD.code = 'GAME' BEGIN SELECT RAISE(ABORT, 'forced deletion failure'); END");
+    try {
+      await expect(invoke('delete-category', 'GAME')).resolves.toMatchObject({
+        success: false,
+        error: expect.stringContaining('forced deletion failure'),
+      });
+
+      expect(db.inTransaction).toBe(false);
+      expect(db.get('SELECT code FROM categories WHERE code = ?', ['UNC'])).toBeNull();
+      expect(db.get('SELECT code FROM categories WHERE code = ?', ['GAME'])).toEqual({ code: 'GAME' });
+      expect(db.get('SELECT category FROM mrvoice WHERE filename = ?', ['anthrax.mp3']))
+        .toEqual({ category: 'GAME' });
+    } finally {
+      db.exec('DROP TRIGGER reject_category_delete');
+    }
+  });
+
+  it('refuses to delete Uncategorized', async () => {
+    db.run('INSERT INTO categories VALUES (?, ?)', ['UNC', 'Uncategorized']);
+    await expect(invoke('delete-category', 'UNC')).resolves.toMatchObject({
+      success: false,
+      error: expect.stringContaining('Cannot delete'),
+    });
+    expect(db.get('SELECT code FROM categories WHERE code = ?', ['UNC'])).toEqual({ code: 'UNC' });
+  });
+});
+
 describe('reassign-song-category', () => {
   it('moves songs from one category to another', async () => {
     const res = await invoke('reassign-song-category', 'GAME', 'END');

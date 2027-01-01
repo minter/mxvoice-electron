@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const db = { getCategories: vi.fn(), getCategoryByCode: vi.fn(), updateCategory: vi.fn(), addCategory: vi.fn(), reassignSongCategory: vi.fn(), deleteCategory: vi.fn(), findCategoryCodesLike: vi.fn() };
+const db = { getCategories: vi.fn(), getCategoryByCode: vi.fn(), updateCategory: vi.fn(), addCategory: vi.fn(), deleteCategory: vi.fn(), findCategoryCodesLike: vi.fn() };
 vi.mock('../../../src/renderer/modules/adapters/secure-adapter.js', () => ({ secureDatabase: db }));
 globalThis.window = { debugLog: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } };
 globalThis.document = { createElement: () => ({ value: '', textContent: '', selected: false }) };
@@ -25,13 +25,22 @@ describe('category data and operations', () => {
     db.findCategoryCodesLike.mockResolvedValue({ success: true, data: [{ code: 'ROCK' }, { code: 'ROCK2' }] });
     await expect(data.findUniqueCategoryCode('ROCK')).resolves.toBe('ROCK3');
   });
-  it('rejects wrapped database failures and preserves deletion ordering', async () => {
+  it('rejects wrapped category read failures', async () => {
     db.getCategories.mockResolvedValue({ success: false, error: 'offline' });
     await expect(operations.getCategories()).rejects.toThrow('offline');
-    db.addCategory.mockResolvedValue({ success: true }); db.reassignSongCategory.mockResolvedValue({ success: true }); db.deleteCategory.mockResolvedValue({ success: true });
-    await expect(operations.deleteCategory('OLD', 'Old')).resolves.toEqual({ success: true });
-    expect(db.reassignSongCategory).toHaveBeenCalledWith('OLD', 'UNC');
-    expect(db.deleteCategory).toHaveBeenCalledWith('OLD', 'Category deletion');
+  });
+  it('deletes a category through one database call', async () => {
+    db.deleteCategory.mockResolvedValue({ success: true, data: { changes: 1 } });
+    await expect(operations.deleteCategory('OLD', 'Old')).resolves.toEqual({
+      success: true,
+      data: { changes: 1 },
+    });
+    expect(db.deleteCategory).toHaveBeenCalledExactlyOnceWith('OLD');
+    expect(db.addCategory).not.toHaveBeenCalled();
+  });
+  it('rejects a wrapped category deletion failure', async () => {
+    db.deleteCategory.mockResolvedValue({ success: false, error: 'read only' });
+    await expect(operations.deleteCategory('OLD', 'Old')).rejects.toThrow('read only');
   });
   it('validates additions and generates a collision-safe category code', async () => {
     await expect(operations.addNewCategory('')).rejects.toThrow(/Invalid description/);

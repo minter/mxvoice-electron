@@ -146,46 +146,18 @@ function updateCategory(code, description) {
  * @param {string} description - Category description for confirmation
  * @returns {Promise<Object>} - Result of the operation
  */
-function deleteCategory(code, description) {
-  return new Promise((resolve, reject) => {
-      // First ensure "Uncategorized" category exists
-      secureDatabase.addCategory({
-        code: "UNC",
-        description: "Uncategorized"
-      }).then(() => {
-        // Update all songs in this category to "Uncategorized"
-        return secureDatabase.reassignSongCategory(code, "UNC");
-      }).then(() => {
-        // Delete the category
-        return secureDatabase.deleteCategory(code, "Category deletion");
-      }).then(result => {
-        if (result.success) {
-          debugLog?.info('Category deleted successfully', { 
-            module: 'category-operations',
-            function: 'deleteCategory',
-            code: code,
-            description: description
-          });
-          resolve(result);
-        } else {
-          debugLog?.warn('Failed to delete category', { 
-            module: 'category-operations',
-            function: 'deleteCategory',
-            code: code,
-            error: result.error
-          });
-          reject(new Error(result.error));
-        }
-      }).catch(error => {
-        debugLog?.warn('Database API error', { 
-          module: 'category-operations',
-          function: 'deleteCategory',
-          code: code,
-          error: error.message
-        });
-        reject(error);
-      });
-  });
+async function deleteCategory(code, description) {
+  const context = { module: 'category-operations', function: 'deleteCategory', code, description };
+  try {
+    const result = await secureDatabase.deleteCategory(code);
+    if (!result.success) throw new Error(result.error);
+
+    debugLog?.info('Category deleted successfully', context);
+    return result;
+  } catch (error) {
+    debugLog?.warn('Failed to delete category', { ...context, error: error.message });
+    throw error;
+  }
 }
 
 /**
