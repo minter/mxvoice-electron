@@ -13,7 +13,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import { promisify } from 'util';
+import { createBackupFileOperations } from './backup-file-operations.js';
 import {
   getProfileDirectory,
   getProfileDirectoryKey,
@@ -827,56 +827,9 @@ async function duplicateProfile(sourceProfileName, targetProfileName, descriptio
     fs.mkdirSync(targetDir, { recursive: true });
     targetDirectoryCreated = true;
     
-    // Copy all files from source to target directory using a more robust method
-    const copyDirectoryRecursive = async (src, dest) => {
-      try {
-        debugLog?.info('Copying directory', { 
-          module: 'profile-manager', 
-          function: 'copyDirectoryRecursive',
-          src,
-          dest 
-        });
-        
-        // Ensure destination directory exists
-        if (!fs.existsSync(dest)) {
-          fs.mkdirSync(dest, { recursive: true });
-        }
-        
-        const entries = await promisify(fs.readdir)(src, { withFileTypes: true });
-        
-        for (const entry of entries) {
-          const srcPath = path.join(src, entry.name);
-          const destPath = path.join(dest, entry.name);
-          
-          debugLog?.info('Copying entry', { 
-            module: 'profile-manager', 
-            function: 'copyDirectoryRecursive',
-            entryName: entry.name,
-            isDirectory: entry.isDirectory(),
-            srcPath,
-            destPath 
-          });
-          
-          if (entry.isDirectory()) {
-            await copyDirectoryRecursive(srcPath, destPath);
-          } else {
-            await promisify(fs.copyFile)(srcPath, destPath);
-          }
-        }
-      } catch (error) {
-        debugLog?.error('Error in copyDirectoryRecursive', { 
-          module: 'profile-manager', 
-          function: 'copyDirectoryRecursive',
-          src,
-          dest,
-          error: error.message 
-        });
-        throw error;
-      }
-    };
-    
-    await copyDirectoryRecursive(sourceDir, targetDir);
-    
+    const { copyDirectory } = createBackupFileOperations({ fs, path });
+    await copyDirectory(sourceDir, targetDir);
+
     // Load registry
     debugLog?.info('Loading profile registry', { 
       module: 'profile-manager', 

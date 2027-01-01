@@ -5,6 +5,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import os from 'os';
 import { showsDocument, readShows, recoveryRecordPath, seedShows } from '../../utils/seed-shows.js';
+import { waitForShowSettled } from '../../utils/relaunch.js';
 import { renameSelectedTab } from '../../utils/tab-actions.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -256,47 +257,21 @@ test.describe('Profile Lifecycle', () => {
     // Launch into Original
     const mainWindow = await launchProfile('Original');
 
-    // Wait for the app to fully initialize (moduleRegistry must be available)
-    await mainWindow.waitForFunction(() => !!window.moduleRegistry, { timeout: 15000 });
+    await waitForShowSettled(mainWindow);
+    const expectedShows = readShows(userDataDir, 'Original');
 
-    // Call the duplicate function directly via evaluate (more reliable than menu IPC)
-    await mainWindow.evaluate(async () => {
-      // Store current profile for duplication
-      const currentProfile = await window.secureElectronAPI.profile.getCurrent();
-      window.currentProfileForDuplication = currentProfile.profile;
-    });
-
-    // Duplicate the profile directly via the API
     const result = await mainWindow.evaluate(async () => {
-      const sourceName = window.currentProfileForDuplication;
-      if (!sourceName) return { success: false, error: 'No source profile' };
-
-      return await window.secureElectronAPI.profile.duplicateProfile(
-        sourceName,
+      const current = await window.secureElectronAPI.profile.getCurrent();
+      return window.secureElectronAPI.profile.duplicateProfile(
+        current.profile,
         'CopyOfOriginal',
         'A duplicated profile'
       );
     });
 
-    console.log('Duplicate result:', result);
-    expect(result?.success).toBe(true);
-
-    // Poll for the duplicate profile directory to be created on disk
-    let profilesExist = false;
-    for (let i = 0; i < 20; i++) {
-      if (fs.existsSync(path.join(userDataDir, 'profiles', 'CopyOfOriginal'))) {
-        profilesExist = true;
-        break;
-      }
-      await new Promise(r => setTimeout(r, 100));
-    }
-    expect(profilesExist).toBe(true);
-
-    // Verify the new profile has a preferences.json
-    const prefsExist = fs.existsSync(path.join(userDataDir, 'profiles', 'CopyOfOriginal', 'preferences.json'));
-    expect(prefsExist).toBe(true);
-    // and the source's saved shows
-    expect(readShows(userDataDir, 'CopyOfOriginal')).toEqual(readShows(userDataDir, 'Original'));
+    expect(result, result?.error).toMatchObject({ success: true });
+    expect(fs.existsSync(path.join(userDataDir, 'profiles', 'CopyOfOriginal', 'preferences.json'))).toBe(true);
+    expect(readShows(userDataDir, 'CopyOfOriginal')).toEqual(expectedShows);
   });
 
   // Shows (Task 9): a switch discards the live layout, so each profile now

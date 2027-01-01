@@ -265,7 +265,9 @@ export function register(deps) {
               description
             });
 
-            const result = await profileManager.duplicateProfile(sourceProfileName, targetProfileName, description);
+            const result = await showSession.withStableShows(sourceProfileName, () =>
+              profileManager.duplicateProfile(sourceProfileName, targetProfileName, description)
+            );
 
             if (result.success) {
               debugLog?.info('Profile duplicated successfully', {
