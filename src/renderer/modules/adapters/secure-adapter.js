@@ -57,9 +57,6 @@ export const secureDatabase = {
   updateCategory: (code, description) => invokeDatabase('updateCategory', [code, description], 'Update category'),
   deleteCategory: (code) => invokeDatabase('deleteCategory', [code], 'Delete category'),
   getCategoryByCode: (code) => invokeDatabase('getCategoryByCode', [code], 'Get category by code'),
-  reassignSongCategory: (fromCode, toCode) => invokeDatabase(
-    'reassignSongCategory', [fromCode, toCode], 'Reassign song category'
-  ),
   findCategoryCodesLike: (code, pattern) => invokeDatabase(
     'findCategoryCodesLike', [code, pattern], 'Find category codes'
   )

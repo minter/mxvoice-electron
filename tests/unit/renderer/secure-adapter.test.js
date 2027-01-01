@@ -143,15 +143,6 @@ describe('secureDatabase', () => {
     await secureDatabase.updateCategory('GAME', 'Games');
     expect(window.secureElectronAPI.database.updateCategory).toHaveBeenCalledWith('GAME', 'Games');
   });
-
-  it('reassignSongCategory passes both codes', async () => {
-    setupSecureAPI('database', {
-      reassignSongCategory: async (from, to) => ({ success: true }),
-    });
-
-    await secureDatabase.reassignSongCategory('OLD', 'NEW');
-    expect(window.secureElectronAPI.database.reassignSongCategory).toHaveBeenCalledWith('OLD', 'NEW');
-  });
 });
 
 // ═══════════════════════════════════════════════════════════════════════

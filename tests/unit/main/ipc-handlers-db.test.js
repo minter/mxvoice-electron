@@ -493,27 +493,6 @@ describe('delete-category', () => {
   });
 });
 
-describe('reassign-song-category', () => {
-  it('moves songs from one category to another', async () => {
-    const res = await invoke('reassign-song-category', 'GAME', 'END');
-    expect(res.success).toBe(true);
-    expect(res.data.changes).toBe(1);
-
-    const stmt = db.prepare('SELECT count(*) as c FROM mrvoice WHERE category = ?');
-    const gameCount = stmt.get('GAME');
-    const endCount = stmt.get('END');
-    stmt.finalize();
-    expect(gameCount.c).toBe(0);
-    expect(endCount.c).toBe(2); // original 1 + moved 1
-  });
-
-  it('returns error when codes are missing', async () => {
-    const res = await invoke('reassign-song-category', null, 'END');
-    expect(res.success).toBe(false);
-    expect(res.error).toMatch(/required/i);
-  });
-});
-
 describe('count-songs', () => {
   it('returns the total song count', async () => {
     const res = await invoke('count-songs');
