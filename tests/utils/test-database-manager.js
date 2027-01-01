@@ -1,5 +1,4 @@
-import pkg from 'node-sqlite3-wasm';
-const { Database, onRuntimeInitialized } = pkg;
+import { DatabaseSync } from 'node:sqlite';
 
 export class TestDatabaseManager {
   constructor() {
@@ -8,20 +7,10 @@ export class TestDatabaseManager {
     this.fileDbPath = null;
   }
 
-  async initialize() {
-    try {
-      await onRuntimeInitialized;
-      console.log('✅ SQLite runtime initialized for testing');
-    } catch (error) {
-      console.error('❌ Failed to initialize SQLite runtime:', error);
-      throw error;
-    }
-  }
-
   async createTestDatabase() {
     try {
       // Create in-memory database for tests
-      this.testDb = new Database(':memory:');
+      this.testDb = new DatabaseSync(':memory:');
       console.log('✅ Test database created in memory');
       
       // Setup schema
@@ -88,9 +77,8 @@ export class TestDatabaseManager {
       );
       
       TEST_CONFIG.schema.categories.forEach(cat => {
-        categoryStmt.run([cat.code, cat.description]);
+        categoryStmt.run(cat.code, cat.description);
       });
-      categoryStmt.finalize();
 
       // Insert test songs
       const songStmt = this.testDb.prepare(`
@@ -106,7 +94,7 @@ export class TestDatabaseManager {
             : typeof song.daysAgo === 'number'
               ? nowSec - Math.floor(song.daysAgo * 86400)
               : nowSec;
-        songStmt.run([
+        songStmt.run(
           song.id ?? null,
           song.title,
           song.artist,
@@ -117,9 +105,8 @@ export class TestDatabaseManager {
           modtimeSeconds,
           song.publisher || null,
           song.md5 || null
-        ]);
+        );
       });
-      songStmt.finalize();
       
       console.log('✅ Test data populated');
     } catch (error) {
@@ -144,7 +131,7 @@ export class TestDatabaseManager {
       try {
         if (fs.existsSync(dbPath)) fs.unlinkSync(dbPath);
       } catch {}
-      this.testDb = new Database(dbPath);
+      this.testDb = new DatabaseSync(dbPath);
       this.fileDbPath = dbPath;
       await this.setupTestSchema();
       await this.populateTestData();
@@ -211,8 +198,7 @@ export class TestDatabaseManager {
     
     try {
       const stmt = this.testDb.prepare(sql);
-      const result = stmt.all(params);
-      stmt.finalize();
+      const result = stmt.all(...params);
       return result;
     } catch (error) {
       console.error('❌ Database query failed:', error);

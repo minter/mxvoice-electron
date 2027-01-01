@@ -14,6 +14,7 @@
  *   hotkeys/               - .mrv hotkey files
  */
 
+import { DatabaseSync } from 'node:sqlite';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
@@ -1017,16 +1018,16 @@ async function importLibrary(archivePath, progressCallback = () => {}) {
 
       if (musicRenames.size > 0) {
         try {
-          const { Database } = await import('node-sqlite3-wasm');
-          const importedDb = new Database(targetDbPath);
+          const importedDb = new DatabaseSync(targetDbPath);
           let updatedCount = 0;
-          for (const [origName, sanitizedName] of musicRenames) {
+          try {
             const stmt = importedDb.prepare('UPDATE mrvoice SET filename = ? WHERE filename = ?');
-            const result = stmt.run([sanitizedName, origName]);
-            updatedCount += result.changes || 0;
-            stmt.finalize();
+            for (const [origName, sanitizedName] of musicRenames) {
+              updatedCount += stmt.run(sanitizedName, origName).changes;
+            }
+          } finally {
+            importedDb.close();
           }
-          importedDb.close();
           debugLog?.info('Updated sanitized filenames in database', {
             ...logCtx, renamedCount: musicRenames.size, updatedRows: updatedCount
           });

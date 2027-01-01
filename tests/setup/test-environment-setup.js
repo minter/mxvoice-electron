@@ -23,7 +23,6 @@ export class TestEnvironmentSetup {
       this.verifyDirectoryIsolation();
       
       // Initialize test database
-      await this.dbManager.initialize();
       // Prefer file-backed DB so the app can open the path directly if needed
       await this.dbManager.createFileBackedDatabase();
       console.log('✅ Test database setup complete');
@@ -195,7 +194,7 @@ export class TestEnvironmentSetup {
         VALUES (?, ?, ?, ?, ?, ?, ?)
       `);
       
-      stmt.run([
+      stmt.run(
         songData.title,
         songData.artist,
         songData.category,
@@ -203,8 +202,7 @@ export class TestEnvironmentSetup {
         songData.filename,
         songData.time,
         Date.now()
-      ]);
-      stmt.finalize();
+      );
       
       console.log(`✅ Added test song to database: ${songData.title}`);
     } catch (error) {
@@ -221,8 +219,7 @@ export class TestEnvironmentSetup {
     try {
       const db = this.getTestDatabase();
       const stmt = db.prepare('DELETE FROM mrvoice WHERE filename = ?');
-      stmt.run([filename]);
-      stmt.finalize();
+      stmt.run(filename);
       
       console.log(`✅ Removed test song from database: ${filename}`);
     } catch (error) {

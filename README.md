@@ -9,7 +9,7 @@ Thus, 20 years later, this project to rewrite the software in a more modern way.
 
 ## Developing
 
-Mx. Voice depends on Node.js. Requires Node.js 22.12.0 or higher (22.18.0 recommended). The project uses `mise` for version management - see `.mise.toml`.
+Use Node.js 24 for development and testing, as configured in `mise.toml` and CI. Node.js 22.16 or newer in the 22.x series also supports the SQLite transaction API used here.
 
 Check out the [source code from Github](https://github.com/minter/mxvoice-electron/). Go into the `mxvoice-electron` folder.
 
@@ -113,11 +113,10 @@ The app follows a modern Electron architecture with context isolation enabled an
 - DOMPurify sanitization on dynamic HTML rendering
 
 ### Database
-- Uses the `node-sqlite3-wasm` WebAssembly module for cross-platform compatibility
-- No native binary dependencies - works consistently across all architectures (x64, ARM64)
+- Uses `node:sqlite` in the Electron main process. Both x64 and ARM64 runtimes include SQLite.
 - Database files are stored in the user's application data directory
 - Automatic migration support from legacy database formats
-- Fallback to in-memory database if file operations fail
+- Only test runs can fall back to an in-memory database
 
 ### Module system
 - All code uses ES Modules (`import`/`export`)
@@ -346,7 +345,7 @@ To publish Windows releases, use your preferred workflow for uploading the signe
 ## Dependencies and Architecture
 
 ### Core Dependencies
-- **Database**: `node-sqlite3-wasm` - SQLite WebAssembly module for cross-platform database support
+- **Database**: `node:sqlite` built into Electron’s Node.js runtime
 - **UI Framework**: Bootstrap 5 with custom adapter (no jQuery required)
 - **Audio**: Howler.js for audio playback, WaveSurfer.js for waveform visualization
 - **Hotkeys**: Native keyboard events managed by ShortcutRegistry
@@ -361,7 +360,6 @@ To publish Windows releases, use your preferred workflow for uploading the signe
 The package.json has been cleaned up to remove orphaned dependencies. All remaining packages are actively used:
 - FontAwesome for UI icons
 - Bootstrap for responsive UI components
-- node-sqlite3-wasm for cross-platform database
 - DOMPurify for HTML sanitization of release notes
 - Audio libraries for playback and visualization
 - Electron utilities for development and production builds
@@ -371,7 +369,7 @@ The package.json has been cleaned up to remove orphaned dependencies. All remain
 Helpful tools and documentation:
 * [Electron.js](https://www.electronjs.org)
 * [Electron Builder](https://www.electron.build)
-* [node-sqlite3-wasm](https://github.com/sqlite3/node-sqlite3-wasm)
+* [Node.js SQLite API](https://nodejs.org/api/sqlite.html)
 
 ## Authors
 Mx. Voice 4 is brought to you with love by:

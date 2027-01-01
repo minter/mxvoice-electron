@@ -2,7 +2,7 @@
  * Main Process Database Setup Module
  * 
  * Handles database initialization and setup for the main process.
- * Uses node-sqlite3-wasm package for persistent file-based databases.
+ * Uses built-in SQLite for persistent file-based databases.
  */
 
 import Store from 'electron-store';
@@ -13,8 +13,7 @@ import electron from 'electron';
 // Destructure from electron (handles both named and default exports)
 const { app } = electron;
 import { fileURLToPath } from 'url';
-import pkg from 'node-sqlite3-wasm';
-const { Database, onRuntimeInitialized } = pkg;
+import { DatabaseSync } from 'node:sqlite';
 import initializeMainDebugLog from './debug-log.js';
 
 // Get __filename equivalent for ES6 modules (__dirname not currently used)
@@ -44,57 +43,6 @@ function isTestDatabaseFallbackAllowed(env = process.env) {
 }
 
 /**
- * Initialize SQLite WebAssembly runtime
- */
-async function initializeSQLite() {
-  try {
-    debugLog?.info('Initializing SQLite WebAssembly runtime...', { module: 'database-setup', function: 'initializeSQLite' });
-    
-    // Wait for the WebAssembly runtime to be ready
-    await onRuntimeInitialized;
-    debugLog?.info('SQLite runtime initialized successfully', { module: 'database-setup', function: 'initializeSQLite' });
-    
-    // Return an object with the Database constructor
-    return { Database };
-  } catch (error) {
-    debugLog?.error('Failed to initialize SQLite runtime:', { module: 'database-setup', function: 'initializeSQLite', error: error.message });
-    throw error;
-  }
-}
-
-/**
- * Clean up stale lock directories from previous sessions
- * With single-instance enforcement, any lock at startup is stale
- */
-function cleanStaleLocks(dbPath) {
-  const lockDir = `${dbPath}.lock`;
-  
-  try {
-    if (fs.existsSync(lockDir)) {
-      const stats = fs.statSync(lockDir);
-      const ageMinutes = (Date.now() - stats.mtimeMs) / 1000 / 60;
-      
-      debugLog?.info('Removing stale lock directory from previous session', {
-        module: 'database-setup',
-        function: 'cleanStaleLocks',
-        lockDir,
-        ageMinutes: Math.round(ageMinutes)
-      });
-      
-      fs.rmSync(lockDir, { recursive: true, force: true });
-    }
-  } catch (error) {
-    debugLog?.error('Failed to remove stale lock directory', {
-      module: 'database-setup',
-      function: 'cleanStaleLocks',
-      lockDir,
-      error: error.message
-    });
-    // Don't throw - allow app to continue and try to open database
-  }
-}
-
-/**
  * Initialize database connection
  */
 async function initializeMainDatabase() {
@@ -103,11 +51,6 @@ async function initializeMainDatabase() {
       module: 'database-setup',
       function: 'initializeMainDatabase' 
     });
-    
-    // Ensure SQLite runtime is initialized
-    const { Database: SQLiteDatabase } = await initializeSQLite();
-    
-    let dbInstance;
     
     const databaseDirectory = store.get("database_directory");
     debugLog?.info('Database directory from settings', { 
@@ -151,14 +94,11 @@ async function initializeMainDatabase() {
       debugLog?.info(`Using default database path: ${dbPath}`, { module: 'database-setup', function: 'initializeMainDatabase' });
     }
     
-    // Clean up any stale lock directories from previous sessions
-    cleanStaleLocks(dbPath);
-    
     if (fs.existsSync(dbPath)) {
       try {
         debugLog?.info('Opening existing database in file mode...', { module: 'database-setup', function: 'initializeMainDatabase', dbPath });
         // Open existing database directly in file mode
-        dbInstance = new SQLiteDatabase(dbPath);
+        dbInstance = new DatabaseSync(dbPath);
         debugLog?.info('Successfully opened existing database in file mode', { module: 'database-setup', function: 'initializeMainDatabase' });
       } catch (error) {
         debugLog?.warn('Failed to open existing database, creating new one:', { module: 'database-setup', function: 'initializeMainDatabase', error: error.message });
@@ -175,13 +115,13 @@ async function initializeMainDatabase() {
         }
         
         // Create fresh database
-        dbInstance = new SQLiteDatabase(dbPath);
+        dbInstance = new DatabaseSync(dbPath);
         debugLog?.info('Created new database after failed load', { module: 'database-setup', function: 'initializeMainDatabase' });
       }
     } else {
       // Create new database
       debugLog?.info('Creating new database...', { module: 'database-setup', function: 'initializeMainDatabase', dbPath });
-      dbInstance = new SQLiteDatabase(dbPath);
+      dbInstance = new DatabaseSync(dbPath);
               debugLog?.info('New database created in file mode', { module: 'database-setup', function: 'initializeMainDatabase' });
     }
     
@@ -204,13 +144,7 @@ async function initializeMainDatabase() {
       debugLog?.info('Database initialization completed successfully', {
         module: 'database-setup',
         function: 'initializeMainDatabase',
-        dbType: typeof dbInstance,
-        constructor: dbInstance?.constructor?.name,
-        methods: Object.getOwnPropertyNames(Object.getPrototypeOf(dbInstance || {})),
-        hasExec: typeof dbInstance?.exec === 'function',
-        hasPrepare: typeof dbInstance?.prepare === 'function',
-        hasAll: typeof dbInstance?.all === 'function',
-        hasRun: typeof dbInstance?.run === 'function'
+        dbPath
       });
       return dbInstance;
   } catch (error) {
@@ -225,7 +159,7 @@ async function initializeMainDatabase() {
     // Tests may use an in-memory fallback to keep failure-path tests isolated.
     debugLog?.info('Creating fallback in-memory database for testing', { module: 'database-setup', function: 'initializeMainDatabase' });
     try {
-      dbInstance = new Database(':memory:');
+      dbInstance = new DatabaseSync(':memory:');
       
       // Create basic tables for testing
       await setupDatabaseSchema(dbInstance);
@@ -252,17 +186,11 @@ async function setupDatabaseSchema(db) {
   try {
     debugLog?.info('Setting up database schema', { module: 'database-setup', function: 'setupDatabaseSchema' });
     
-    // Create tables if they don't exist using prepared statements
-    const categoriesStmt = db.prepare(`
+    db.exec(`
       CREATE TABLE IF NOT EXISTS categories (
         code TEXT PRIMARY KEY,
         description TEXT
-      )
-    `);
-    categoriesStmt.run();
-    categoriesStmt.finalize();
-    
-    const mrvoiceStmt = db.prepare(`
+      );
       CREATE TABLE IF NOT EXISTS mrvoice (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         title TEXT,
@@ -272,11 +200,9 @@ async function setupDatabaseSchema(db) {
         filename TEXT,
         time TEXT,
         modtime INTEGER
-      )
+      );
     `);
-    mrvoiceStmt.run();
-    mrvoiceStmt.finalize();
-    
+
     debugLog?.info('Database schema setup completed', { module: 'database-setup', function: 'setupDatabaseSchema' });
   } catch (error) {
     debugLog?.error('Error setting up database schema:', { module: 'database-setup', function: 'setupDatabaseSchema', error: error.message, stack: error.stack });
@@ -291,32 +217,15 @@ function setupDatabaseIndexes(db) {
   try {
     debugLog?.info('Setting up database indexes', { module: 'database-setup', function: 'setupDatabaseIndexes' });
     
-    // Category indexes
-    const categoryCodeStmt = db.prepare("CREATE UNIQUE INDEX IF NOT EXISTS 'category_code_index' ON categories(code)");
-    categoryCodeStmt.run();
-    categoryCodeStmt.finalize();
-    
-    const categoryDescStmt = db.prepare("CREATE UNIQUE INDEX IF NOT EXISTS 'category_description_index' ON categories(description)");
-    categoryDescStmt.run();
-    categoryDescStmt.finalize();
+    db.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS 'category_code_index' ON categories(code);
+      CREATE UNIQUE INDEX IF NOT EXISTS 'category_description_index' ON categories(description);
+      CREATE INDEX IF NOT EXISTS 'idx_title' ON mrvoice(title);
+      CREATE INDEX IF NOT EXISTS 'idx_index' ON mrvoice(artist);
+      CREATE INDEX IF NOT EXISTS 'idx_info' ON mrvoice(info);
+      CREATE INDEX IF NOT EXISTS 'idx_category' ON mrvoice(category);
+    `);
 
-    // Search indexes for better performance
-    const titleStmt = db.prepare("CREATE INDEX IF NOT EXISTS 'idx_title' ON mrvoice(title)");
-    titleStmt.run();
-    titleStmt.finalize();
-    
-    const artistStmt = db.prepare("CREATE INDEX IF NOT EXISTS 'idx_index' ON mrvoice(artist)");
-    artistStmt.run();
-    artistStmt.finalize();
-    
-    const infoStmt = db.prepare("CREATE INDEX IF NOT EXISTS 'idx_info' ON mrvoice(info)");
-    infoStmt.run();
-    infoStmt.finalize();
-    
-    const categoryStmt = db.prepare("CREATE INDEX IF NOT EXISTS 'idx_category' ON mrvoice(category)");
-    categoryStmt.run();
-    categoryStmt.finalize();
-    
     debugLog?.info('Database indexes setup completed', { module: 'database-setup', function: 'setupDatabaseIndexes' });
   } catch (error) {
     debugLog?.warn('Error setting up database indexes:', { module: 'database-setup', function: 'setupDatabaseIndexes', error: error.message });
@@ -338,13 +247,11 @@ function migrateDatabase(db) {
 
   for (const migration of migrations) {
     try {
-      const stmt = db.prepare(migration.sql);
-      stmt.run();
-      stmt.finalize();
+      db.exec(migration.sql);
       debugLog?.info(`Migration: added column ${migration.name}`, { module: 'database-setup', function: 'migrateDatabase' });
     } catch (error) {
       // "duplicate column name" is expected on subsequent launches — silent.
-      // Anything else (locked db, missing table, WASM error) is unexpected and
+      // Anything else (locked db, missing table, SQLite error) is unexpected and
       // would cause INSERT/UPDATE to silently store nulls — surface it.
       const msg = String(error?.message || error || '');
       if (!/duplicate column/i.test(msg)) {
@@ -365,7 +272,7 @@ function migrateDatabase(db) {
 function ensureAutoincrementIds(db, { dbPath, fs: fsImpl = fs } = {}) {
   const ctx = { module: 'database-setup', function: 'ensureAutoincrementIds' };
   try {
-    const row = db.get("SELECT sql FROM sqlite_master WHERE type='table' AND name='mrvoice'");
+    const row = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='mrvoice'").get();
     if (!row || /AUTOINCREMENT/i.test(row.sql || '')) return { rebuilt: false };
 
     const started = Date.now();
@@ -380,7 +287,7 @@ function ensureAutoincrementIds(db, { dbPath, fs: fsImpl = fs } = {}) {
     }
 
     try {
-      const columns = db.all('PRAGMA table_info(mrvoice)');
+      const columns = db.prepare('PRAGMA table_info(mrvoice)').all();
       const quote = (n) => `"${String(n).replace(/"/g, '""')}"`;
       const defs = columns.map((c) => {
         if (c.name === 'id') return '"id" INTEGER PRIMARY KEY AUTOINCREMENT';
@@ -401,7 +308,7 @@ function ensureAutoincrementIds(db, { dbPath, fs: fsImpl = fs } = {}) {
       db.exec('COMMIT');
     } catch (error) {
       try {
-        if (db.inTransaction) db.exec('ROLLBACK');
+        if (db.isTransaction) db.exec('ROLLBACK');
       } catch (rollbackError) {
         debugLog?.error('Rollback failed', { ...ctx, error: rollbackError.message });
       }

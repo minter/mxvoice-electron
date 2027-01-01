@@ -6,9 +6,7 @@
  * those functions directly against a real in-memory SQLite database.
  */
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from 'vitest';
-import pkg from 'node-sqlite3-wasm';
-
-const { Database, onRuntimeInitialized } = pkg;
+import { DatabaseSync } from 'node:sqlite';
 
 // ── Stubs for Electron APIs ───────────────────────────────────────────
 
@@ -58,8 +56,7 @@ const mockDebugLog = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 const fakeEvent = {}; // ipcMain handlers receive (event, ...args)
 
 beforeAll(async () => {
-  await onRuntimeInitialized;
-  db = new Database(':memory:');
+  db = new DatabaseSync(':memory:');
 
   // Create schema (matches test-database-manager)
   db.exec(`
@@ -114,8 +111,7 @@ function seedCategories(rows = [
 ]) {
   db.exec('DELETE FROM categories');
   const stmt = db.prepare('INSERT INTO categories (code, description) VALUES (?, ?)');
-  rows.forEach(r => stmt.run([r.code, r.description]));
-  stmt.finalize();
+  rows.forEach(r => stmt.run(r.code, r.description));
 }
 
 function seedSongs(rows = [
@@ -127,8 +123,7 @@ function seedSongs(rows = [
   const stmt = db.prepare(
     'INSERT INTO mrvoice (title, artist, category, info, filename, time, modtime) VALUES (?, ?, ?, ?, ?, ?, ?)',
   );
-  rows.forEach(r => stmt.run([r.title, r.artist, r.category, r.info, r.filename, r.time, r.modtime]));
-  stmt.finalize();
+  rows.forEach(r => stmt.run(r.title, r.artist, r.category, r.info, r.filename, r.time, r.modtime));
 }
 
 beforeEach(() => {
@@ -182,7 +177,6 @@ describe('add-song', () => {
     // Verify it's actually in the database
     const stmt = db.prepare('SELECT * FROM mrvoice WHERE title = ?');
     const row = stmt.get('New Song');
-    stmt.finalize();
     expect(row.artist).toBe('Test Artist');
     expect(row.time).toBe('1:30');
   });
@@ -196,7 +190,6 @@ describe('add-song', () => {
     });
     const stmt = db.prepare('SELECT info FROM mrvoice WHERE title = ?');
     const row = stmt.get('No Info Song');
-    stmt.finalize();
     expect(row.info).toBe('');
   });
 });
@@ -206,7 +199,6 @@ describe('delete-song', () => {
     // Get a song id first
     const stmt = db.prepare('SELECT id FROM mrvoice LIMIT 1');
     const row = stmt.get();
-    stmt.finalize();
 
     const res = await invoke('delete-song', row.id);
     expect(res.success).toBe(true);
@@ -230,7 +222,6 @@ describe('update-song', () => {
   it('updates only provided fields', async () => {
     const stmt = db.prepare('SELECT id, artist FROM mrvoice LIMIT 1');
     const original = stmt.get();
-    stmt.finalize();
 
     const res = await invoke('update-song', { id: original.id, title: 'Updated Title' });
     expect(res.success).toBe(true);
@@ -239,7 +230,6 @@ describe('update-song', () => {
     // Artist should be unchanged
     const check = db.prepare('SELECT title, artist FROM mrvoice WHERE id = ?');
     const updated = check.get(original.id);
-    check.finalize();
     expect(updated.title).toBe('Updated Title');
     expect(updated.artist).toBe(original.artist);
   });
@@ -247,13 +237,11 @@ describe('update-song', () => {
   it('updates multiple fields at once', async () => {
     const stmt = db.prepare('SELECT id FROM mrvoice LIMIT 1');
     const { id } = stmt.get();
-    stmt.finalize();
 
     await invoke('update-song', { id, title: 'T', artist: 'A', info: 'I' });
 
     const check = db.prepare('SELECT title, artist, info FROM mrvoice WHERE id = ?');
     const row = check.get(id);
-    check.finalize();
     expect(row).toEqual({ title: 'T', artist: 'A', info: 'I' });
   });
 
@@ -378,8 +366,7 @@ describe('get-songs-by-ids', () => {
   it('returns songs matching the given ids', async () => {
     // Get actual ids from the database
     const stmt = db.prepare('SELECT id FROM mrvoice');
-    const allIds = stmt.all([]).map(r => r.id);
-    stmt.finalize();
+    const allIds = stmt.all().map(r => r.id);
 
     const res = await invoke('get-songs-by-ids', allIds.slice(0, 2));
     expect(res.success).toBe(true);
@@ -434,7 +421,6 @@ describe('add-category', () => {
 
     const check = db.prepare('SELECT description FROM categories WHERE code = ?');
     const row = check.get('NEW');
-    check.finalize();
     expect(row.description).toBe('New Cat');
   });
 
@@ -457,10 +443,10 @@ describe('delete-category', () => {
       data: { changes: 1 },
     });
 
-    expect(db.get('SELECT description FROM categories WHERE code = ?', ['UNC']))
+    expect(db.prepare('SELECT description FROM categories WHERE code = ?').get('UNC'))
       .toEqual({ description: 'Uncategorized' });
-    expect(db.get('SELECT code FROM categories WHERE code = ?', ['GAME'])).toBeNull();
-    expect(db.get('SELECT category FROM mrvoice WHERE filename = ?', ['anthrax.mp3']))
+    expect(db.prepare('SELECT code FROM categories WHERE code = ?').get('GAME')).toBeUndefined();
+    expect(db.prepare('SELECT category FROM mrvoice WHERE filename = ?').get('anthrax.mp3'))
       .toEqual({ category: 'UNC' });
   });
 
@@ -473,10 +459,10 @@ describe('delete-category', () => {
         error: expect.stringContaining('forced deletion failure'),
       });
 
-      expect(db.inTransaction).toBe(false);
-      expect(db.get('SELECT code FROM categories WHERE code = ?', ['UNC'])).toBeNull();
-      expect(db.get('SELECT code FROM categories WHERE code = ?', ['GAME'])).toEqual({ code: 'GAME' });
-      expect(db.get('SELECT category FROM mrvoice WHERE filename = ?', ['anthrax.mp3']))
+      expect(db.isTransaction).toBe(false);
+      expect(db.prepare('SELECT code FROM categories WHERE code = ?').get('UNC')).toBeUndefined();
+      expect(db.prepare('SELECT code FROM categories WHERE code = ?').get('GAME')).toEqual({ code: 'GAME' });
+      expect(db.prepare('SELECT category FROM mrvoice WHERE filename = ?').get('anthrax.mp3'))
         .toEqual({ category: 'GAME' });
     } finally {
       db.exec('DROP TRIGGER reject_category_delete');
@@ -484,12 +470,12 @@ describe('delete-category', () => {
   });
 
   it('refuses to delete Uncategorized', async () => {
-    db.run('INSERT INTO categories VALUES (?, ?)', ['UNC', 'Uncategorized']);
+    db.prepare('INSERT INTO categories VALUES (?, ?)').run('UNC', 'Uncategorized');
     await expect(invoke('delete-category', 'UNC')).resolves.toMatchObject({
       success: false,
       error: expect.stringContaining('Cannot delete'),
     });
-    expect(db.get('SELECT code FROM categories WHERE code = ?', ['UNC'])).toEqual({ code: 'UNC' });
+    expect(db.prepare('SELECT code FROM categories WHERE code = ?').get('UNC')).toEqual({ code: 'UNC' });
   });
 });
 

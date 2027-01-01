@@ -6,9 +6,7 @@
  * call handler functions directly.
  */
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from 'vitest';
-import pkg from 'node-sqlite3-wasm';
-
-const { Database, onRuntimeInitialized } = pkg;
+import { DatabaseSync } from 'node:sqlite';
 
 // ── Stubs ─────────────────────────────────────────────────────────────
 
@@ -64,8 +62,7 @@ const mockDebugLog = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 const fakeEvent = { sender: mainWebContents, senderFrame: mainFrame };
 
 beforeAll(async () => {
-  await onRuntimeInitialized;
-  db = new Database(':memory:');
+  db = new DatabaseSync(':memory:');
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS categories (
@@ -113,8 +110,7 @@ function seedCategories(rows = [
 ]) {
   db.exec('DELETE FROM categories');
   const stmt = db.prepare('INSERT INTO categories (code, description) VALUES (?, ?)');
-  rows.forEach(r => stmt.run([r.code, r.description]));
-  stmt.finalize();
+  rows.forEach(r => stmt.run(r.code, r.description));
 }
 
 function seedSongs(rows = [
@@ -126,8 +122,7 @@ function seedSongs(rows = [
   const stmt = db.prepare(
     'INSERT INTO mrvoice (title, artist, category, info, filename, time, modtime) VALUES (?, ?, ?, ?, ?, ?, ?)',
   );
-  rows.forEach(r => stmt.run([r.title, r.artist, r.category, r.info, r.filename, r.time, r.modtime]));
-  stmt.finalize();
+  rows.forEach(r => stmt.run(r.title, r.artist, r.category, r.info, r.filename, r.time, r.modtime));
 }
 
 beforeEach(() => {
@@ -254,7 +249,6 @@ describe('update-category', () => {
 
     const stmt = db.prepare('SELECT description FROM categories WHERE code = ?');
     const row = stmt.get('GAME');
-    stmt.finalize();
     expect(row.description).toBe('Games & Fun');
   });
 
@@ -278,7 +272,6 @@ describe('delete-category', () => {
 
     const stmt = db.prepare('SELECT * FROM categories WHERE code = ?');
     const unc = stmt.get('UNC');
-    stmt.finalize();
     expect(unc).toBeTruthy();
     expect(unc.description).toBe('Uncategorized');
   });
@@ -292,7 +285,6 @@ describe('delete-category', () => {
     const stmt = db.prepare('SELECT count(*) as c FROM mrvoice WHERE category = ?');
     const uncSongs = stmt.get('UNC');
     const gameSongs = stmt.get('GAME');
-    stmt.finalize();
     expect(uncSongs.c).toBe(2); // both GAME songs moved to UNC
     expect(gameSongs.c).toBe(0);
   });
@@ -322,7 +314,6 @@ describe('delete-category', () => {
 
     const stmt = db.prepare('SELECT count(*) as c FROM mrvoice WHERE category = ?');
     const endSongs = stmt.get('END');
-    stmt.finalize();
     expect(endSongs.c).toBe(1); // END songs untouched
   });
 });

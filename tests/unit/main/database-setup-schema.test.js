@@ -1,6 +1,41 @@
-import { describe, expect, it, vi } from 'vitest';
-vi.mock('electron-store',()=>({default:class Store{get(){return null;}set(){}}}));vi.mock('electron',()=>({default:{app:{getPath:()=>'/tmp'}}}));vi.mock('node-sqlite3-wasm',()=>({default:{Database:vi.fn(),onRuntimeInitialized:Promise.resolve()}}));vi.mock('../../../src/main/modules/debug-log.js',()=>({default:()=>({info:vi.fn(),warn:vi.fn(),error:vi.fn()})}));
-const database=(await import('../../../src/main/modules/database-setup.js')).default;
-function fakeDb(failPattern=null){const statements=[];return{statements,prepare:vi.fn(sql=>{const stmt={sql,run:vi.fn(()=>{if(failPattern&&sql.includes(failPattern))throw new Error('duplicate column name');}),finalize:vi.fn()};statements.push(stmt);return stmt;})};}
-describe('database setup contracts',()=>{it('creates both tables and finalizes prepared statements',async()=>{const db=fakeDb();await database.setupDatabaseSchema(db);expect(db.prepare).toHaveBeenCalledTimes(2);expect(db.statements.every(x=>x.run.mock.calls.length===1&&x.finalize.mock.calls.length===1)).toBe(true);});
-it('creates indexes and tolerates repeatable migration columns',()=>{const db=fakeDb('volume');database.setupDatabaseIndexes(db);expect(db.prepare).toHaveBeenCalledTimes(6);const migrationDb=fakeDb('volume');expect(()=>database.migrateDatabase(migrationDb)).not.toThrow();expect(migrationDb.prepare).toHaveBeenCalledTimes(3);});});
+import { DatabaseSync } from 'node:sqlite';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import database from '../../../src/main/modules/database-setup.js';
+
+vi.mock('electron-store', () => ({ default: class Store {} }));
+vi.mock('electron', () => ({ default: { app: {} } }));
+vi.mock('../../../src/main/modules/debug-log.js', () => ({
+  default: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() })
+}));
+
+describe('database setup contracts', () => {
+  let db;
+  beforeEach(async () => {
+    db = new DatabaseSync(':memory:');
+    await database.setupDatabaseSchema(db);
+  });
+  afterEach(() => db.close());
+
+  it('preserves songs and categories when the schema is initialized again', async () => {
+    db.prepare('INSERT INTO categories VALUES (?, ?)').run('UNC', 'Uncategorized');
+    db.prepare('INSERT INTO mrvoice (title, category) VALUES (?, ?)').run('Test', 'UNC');
+    await database.setupDatabaseSchema(db);
+    expect(db.prepare('SELECT title, description FROM mrvoice JOIN categories ON category = code').all())
+      .toEqual([{ title: 'Test', description: 'Uncategorized' }]);
+  });
+
+  it('creates all six indexes and handles partially migrated libraries', () => {
+    db.exec('ALTER TABLE mrvoice ADD COLUMN volume INTEGER DEFAULT 100');
+    for (let i = 0; i < 2; i++) {
+      database.setupDatabaseIndexes(db);
+      database.migrateDatabase(db);
+    }
+    expect(db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL ORDER BY name")
+      .all().map(row => row.name)).toEqual([
+      'category_code_index', 'category_description_index', 'idx_category', 'idx_index', 'idx_info', 'idx_title'
+    ]);
+    db.exec('INSERT INTO mrvoice DEFAULT VALUES');
+    expect(db.prepare('SELECT volume, start_time, end_time FROM mrvoice').get())
+      .toEqual({ volume: 100, start_time: null, end_time: null });
+  });
+});

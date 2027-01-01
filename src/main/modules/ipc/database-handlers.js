@@ -18,7 +18,6 @@ export function register(deps) {
         throw new Error('Database not initialized');
       }
 
-      // For node-sqlite3-wasm, use prepare/all for consistent results
       const sql = 'SELECT * FROM categories ORDER BY description ASC';
       debugLog?.info('Executing categories query', {
         module: 'ipc-handlers',
@@ -27,8 +26,7 @@ export function register(deps) {
       });
 
       const stmt = getDb().prepare(sql);
-      const result = stmt.all([]);
-      stmt.finalize();
+      const result = stmt.all();
 
       debugLog?.info('Raw categories result', {
         module: 'ipc-handlers',
@@ -61,17 +59,14 @@ export function register(deps) {
         songData
       });
 
-      // For node-sqlite3-wasm, use prepare/run for parameterized statements
       const stmt = getDb().prepare(`
         INSERT INTO mrvoice (title, artist, category, info, filename, time, modtime, volume, start_time, end_time)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
 
-      const result = stmt.run([songData.title, songData.artist, songData.category,
+      const result = stmt.run(songData.title, songData.artist, songData.category,
                               songData.info || '', songData.filename, songData.duration || '00:00', Math.floor(Date.now() / 1000),
-                              songData.volume ?? 100, songData.start_time ?? null, songData.end_time ?? null]);
-
-      stmt.finalize();
+                              songData.volume ?? 100, songData.start_time ?? null, songData.end_time ?? null);
 
       debugLog?.info('Raw database result:', {
         module: 'ipc-handlers',
@@ -100,10 +95,8 @@ export function register(deps) {
       if (!songId) {
         throw new Error('Song ID is required');
       }
-      // For node-sqlite3-wasm, use prepare/get for parameterized queries
       const stmt = getDb().prepare('SELECT * FROM mrvoice WHERE id = ?');
       const result = stmt.get(songId);
-      stmt.finalize();
 
       // Convert result to expected format
       const data = result ? [result] : [];
@@ -122,10 +115,8 @@ export function register(deps) {
       if (!songId) {
         throw new Error('Song ID is required');
       }
-      // For node-sqlite3-wasm, use prepare/run for parameterized statements
       const stmt = getDb().prepare('DELETE FROM mrvoice WHERE id = ?');
       const result = stmt.run(songId);
-      stmt.finalize();
 
       return { success: true, data: { changes: result.changes || 0 } };
     } catch (error) {
@@ -186,9 +177,7 @@ export function register(deps) {
 
       params.push(songData.id);
       const stmt = getDb().prepare(`UPDATE mrvoice SET ${setClauses.join(', ')} WHERE id = ?`);
-      const result = stmt.run(params);
-
-      stmt.finalize();
+      const result = stmt.run(...params);
 
       return { success: true, data: { changes: result.changes || 0 } };
     } catch (error) {
@@ -207,10 +196,8 @@ export function register(deps) {
         throw new Error('Category code and description are required');
       }
 
-      // For node-sqlite3-wasm, use prepare/run for parameterized statements
       const stmt = getDb().prepare('INSERT INTO categories (code, description) VALUES (?, ?)');
-      const result = stmt.run([categoryData.code, categoryData.description]);
-      stmt.finalize();
+      const result = stmt.run(categoryData.code, categoryData.description);
 
       return { success: true, data: { changes: result.changes || 0, lastInsertRowid: result.lastInsertRowid || 0 } };
     } catch (error) {
@@ -227,10 +214,8 @@ export function register(deps) {
       if (!code || !description) {
         throw new Error('Category code and description are required');
       }
-      // For node-sqlite3-wasm, use prepare/run for parameterized statements
       const stmt = getDb().prepare('UPDATE categories SET description = ? WHERE code = ?');
-      const result = stmt.run([description, code]);
-      stmt.finalize();
+      const result = stmt.run(description, code);
 
       return { success: true, data: { changes: result.changes || 0 } };
     } catch (error) {
@@ -254,14 +239,14 @@ export function register(deps) {
 
       db.exec('BEGIN');
       try {
-        db.run('INSERT OR REPLACE INTO categories VALUES(?, ?)', ['UNC', 'Uncategorized']);
-        db.run('UPDATE mrvoice SET category = ? WHERE category = ?', ['UNC', code]);
-        const result = db.run('DELETE FROM categories WHERE code = ?', [code]);
+        db.prepare('INSERT OR REPLACE INTO categories VALUES(?, ?)').run('UNC', 'Uncategorized');
+        db.prepare('UPDATE mrvoice SET category = ? WHERE category = ?').run('UNC', code);
+        const result = db.prepare('DELETE FROM categories WHERE code = ?').run(code);
         db.exec('COMMIT');
         return { success: true, data: { changes: result.changes || 0 } };
       } catch (error) {
         try {
-          if (db.inTransaction) db.exec('ROLLBACK');
+          if (db.isTransaction) db.exec('ROLLBACK');
         } catch (rollbackError) {
           debugLog?.error('Category deletion rollback failed', { module: 'ipc-handlers', function: 'delete-category', error: rollbackError.message });
         }
@@ -338,8 +323,7 @@ export function register(deps) {
 
       const sql = 'SELECT * FROM mrvoice' + queryString + ' ORDER BY category,info,title,artist';
       const stmt = getDb().prepare(sql);
-      const result = stmt.all(queryParams);
-      stmt.finalize();
+      const result = stmt.all(...queryParams);
 
       return { success: true, data: result || [] };
     } catch (error) {
@@ -358,7 +342,6 @@ export function register(deps) {
       }
       const stmt = getDb().prepare('SELECT * FROM categories WHERE code = ?');
       const result = stmt.get(code);
-      stmt.finalize();
       return { success: true, data: result ? [result] : [] };
     } catch (error) {
       debugLog?.error('Get category by code error:', { module: 'ipc-handlers', function: 'get-category-by-code', error: error.message });
@@ -381,8 +364,7 @@ export function register(deps) {
       }
       const placeholders = validIds.map(() => '?').join(',');
       const stmt = getDb().prepare(`SELECT * FROM mrvoice WHERE id IN (${placeholders})`);
-      const result = stmt.all(validIds);
-      stmt.finalize();
+      const result = stmt.all(...validIds);
       return { success: true, data: result || [] };
     } catch (error) {
       debugLog?.error('Get songs by IDs error:', { module: 'ipc-handlers', function: 'get-songs-by-ids', error: error.message });
@@ -399,8 +381,7 @@ export function register(deps) {
         throw new Error('Category code is required');
       }
       const stmt = getDb().prepare('SELECT code FROM categories WHERE code = ? OR code LIKE ?');
-      const result = stmt.all([code, pattern || `${code}%`]);
-      stmt.finalize();
+      const result = stmt.all(code, pattern || `${code}%`);
       return { success: true, data: result || [] };
     } catch (error) {
       debugLog?.error('Find category codes error:', { module: 'ipc-handlers', function: 'find-category-codes-like', error: error.message });
@@ -415,7 +396,6 @@ export function register(deps) {
       }
       const stmt = getDb().prepare('SELECT count(*) as count FROM mrvoice');
       const result = stmt.get();
-      stmt.finalize();
       return { success: true, data: [result] };
     } catch (error) {
       debugLog?.error('Count songs error:', { module: 'ipc-handlers', function: 'count-songs', error: error.message });

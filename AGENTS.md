@@ -23,8 +23,8 @@ Vanilla JS + Bootstrap 5 renderer, no bundler. Native ES modules loaded via `<sc
 
 ## Database
 
-- **SQLite via WASM** (`node-sqlite3-wasm`) — not a Node.js native binding. Tables: `categories`, `mrvoice` (songs). `mrvoice` uses `AUTOINCREMENT`, so song ids are never reused (shows store song ids); older tables are rebuilt once on startup.
-- **Raw SQL via IPC** — renderer calls `secureDatabase.query(sql, params)` / `secureDatabase.execute()` which invoke main-process handlers. No ORM.
+- **SQLite** uses `DatabaseSync` from `node:sqlite` in the main process. Tables: `categories`, `mrvoice` (songs). `mrvoice` uses `AUTOINCREMENT`, so song ids are never reused (shows store song ids); older tables are rebuilt once on startup.
+- **Database IPC** — the renderer calls named operations on `secureElectronAPI.database`. SQL stays in the main process.
 - **Schema auto-migration** — `CREATE TABLE IF NOT EXISTS` + idempotent `ALTER TABLE ADD COLUMN` for new columns. No migration framework.
 
 ## Profile System
@@ -112,7 +112,7 @@ When adding user-facing features, add tour steps to `src/renderer/modules/whats-
 
 - **electron-builder** — DMG+ZIP (macOS), NSIS (Windows), AppImage+deb (Linux). Config in `package.json`.
 - **Code signing** — macOS: hardened runtime + notarization. Windows: YubiKey smart card via `build/signAllWindows.cjs`.
-- **ASAR enabled** with embedded integrity validation. WASM files unpacked explicitly.
+- **ASAR enabled** with embedded integrity validation.
 
 ## CI/CD
 
