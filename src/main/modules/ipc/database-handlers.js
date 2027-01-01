@@ -239,9 +239,10 @@ export function register(deps) {
     }
   });
 
-  ipcMain.handle(IPC.DATABASE.DELETE_CATEGORY, async (event, code, _description) => {
+  ipcMain.handle(IPC.DATABASE.DELETE_CATEGORY, async (_event, code) => {
     try {
-      if (!getDb()) {
+      const db = getDb();
+      if (!db) {
         throw new Error('Database not initialized');
       }
       if (!code) {
@@ -251,22 +252,21 @@ export function register(deps) {
         throw new Error('Cannot delete the Uncategorized (UNC) category');
       }
 
-      // Ensure the UNC (Uncategorized) category exists
-      const upsertStmt = getDb().prepare('INSERT OR REPLACE INTO categories VALUES(?, ?)');
-      upsertStmt.run(['UNC', 'Uncategorized']);
-      upsertStmt.finalize();
-
-      // Move all songs from the deleted category to UNC
-      const updateStmt = getDb().prepare('UPDATE mrvoice SET category = ? WHERE category = ?');
-      updateStmt.run(['UNC', code]);
-      updateStmt.finalize();
-
-      // Then delete the category
-      const deleteStmt = getDb().prepare('DELETE FROM categories WHERE code = ?');
-      const result = deleteStmt.run([code]);
-      deleteStmt.finalize();
-
-      return { success: true, data: { changes: result.changes || 0 } };
+      db.exec('BEGIN');
+      try {
+        db.run('INSERT OR REPLACE INTO categories VALUES(?, ?)', ['UNC', 'Uncategorized']);
+        db.run('UPDATE mrvoice SET category = ? WHERE category = ?', ['UNC', code]);
+        const result = db.run('DELETE FROM categories WHERE code = ?', [code]);
+        db.exec('COMMIT');
+        return { success: true, data: { changes: result.changes || 0 } };
+      } catch (error) {
+        try {
+          if (db.inTransaction) db.exec('ROLLBACK');
+        } catch (rollbackError) {
+          debugLog?.error('Category deletion rollback failed', { module: 'ipc-handlers', function: 'delete-category', error: rollbackError.message });
+        }
+        throw error;
+      }
     } catch (error) {
       debugLog?.error('Delete category error:', { module: 'ipc-handlers', function: 'delete-category', error: error.message });
       return { success: false, error: error.message };

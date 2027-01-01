@@ -179,7 +179,6 @@
   "license": "MIT",
   "dependencies": {
     "@fortawesome/fontawesome-free": "^7.3.1",
-    "@octokit/rest": "^22.0.1",
     "animate.css": "^4.1.1",
     "archiver": "^8.0.0",
     "bootstrap": "^5.3.9",
@@ -191,7 +190,6 @@
     "howler": "^2.2.3",
     "mousetrap": "^1.6.5",
     "music-metadata": "13.7.0",
-    "n-readlines": "^3.4.1",
     "node-sqlite3-wasm": "^0.9.0",
     "posthog-node": "^6.13.5",
     "wavesurfer.js": "^8.1.6",
@@ -199,6 +197,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@octokit/rest": "^22.0.1",
     "@playwright/test": "^1.66.1",
     "@vitest/coverage-v8": "^5.1.2",
     "cross-env": "^10.1.0",
