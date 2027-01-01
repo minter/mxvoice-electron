@@ -7,6 +7,8 @@
  * Extracted from renderer.js as part of Phase 5 modularization.
  */
 
+import { sendToHotkeys, sendToHoldingTank, selectNext, selectPrev } from '../navigation/navigation-functions.js';
+import { isAdvancedSearchOpen } from '../search/search-form-utils.js';
 import { EscapeStopGesture } from './escape-stop-gesture.js';
 
 /**
@@ -42,6 +44,11 @@ export class NavigationShortcuts {
       }
 
       // Set up all navigation shortcuts
+      for (const [key, handler] of Object.entries({
+        tab: sendToHotkeys, 'shift+tab': sendToHoldingTank, down: selectNext, up: selectPrev
+      })) {
+        this.bindings.set(key, { key, handler, context: 'global', description: handler.name });
+      }
       this.setupTabSwitching();
       this.setupSearchFocus();
       this.setupAudioControls();
@@ -63,13 +70,9 @@ export class NavigationShortcuts {
       for (let i = 1; i <= 5; i++) {
         const shortcut = `command+${i}`;
         
-        Mousetrap.bind(shortcut, () => {
-          this.handleTabSwitch(i);
-        });
-        
         this.bindings.set(shortcut, {
           key: shortcut,
-          handler: 'handleTabSwitch',
+          handler: () => this.handleTabSwitch(i),
           context: 'global',
           description: `Switch to hotkey tab ${i}`
         });
@@ -86,23 +89,13 @@ export class NavigationShortcuts {
    */
   setupSearchFocus() {
     try {
-      // Command+L for search focus
-      Mousetrap.bind("command+l", () => {
-        this.handleSearchFocus();
-      });
-      
       this.bindings.set("command+l", {
         key: "command+l",
-        handler: 'handleSearchFocus',
+        handler: () => this.handleSearchFocus(),
         context: 'global',
         description: 'Focus search field'
       });
 
-      // Alternative Command+L binding for different search contexts
-      Mousetrap.bind("command+l", () => {
-        this.handleAlternativeSearchFocus();
-      });
-      
       this.logInfo('Search focus shortcuts set up successfully');
     } catch (error) {
       this.logError('Error setting up search focus shortcuts:', error);
@@ -114,22 +107,14 @@ export class NavigationShortcuts {
    */
   setupAudioControls() {
     try {
-      // Register shortcuts only in the bindings registry (avoid double registration)
-      // The keyboard manager will handle the actual Mousetrap bindings
-      
-      // Esc keydown goes through the registry; its keyup ends a tap. The
-      // overlay guard stops the keydown under a dialog but lets the keyup
-      // through, so a dialog opening mid-tap can't turn the cut into a fade.
+      // Keep keyup paired with the tap even if a dialog opens during the press.
       this.bindings.set("esc", {
         key: "esc",
         handler: (event) => this.escapeGesture.keyDown(event),
+        onRelease: () => this.escapeGesture.keyUp(),
         context: 'global+search',
         description: 'Stop playing audio (tap), or fade it out (hold)'
       });
-      Mousetrap.bind("esc", () => {
-        this.escapeGesture.keyUp();
-        return false;
-      }, 'keyup');
 
       this.bindings.set("shift+esc", {
         key: "shift+esc",
@@ -194,32 +179,14 @@ export class NavigationShortcuts {
    */
   handleSearchFocus() {
     try {
-      this.logDebug('Search focus requested');
-      const el = document.getElementById('omni_search');
-      el?.focus();
-      el?.select();
-    } catch (error) {
-      this.logError('Error focusing search field:', error);
-    }
-  }
-
-  /**
-   * Handle alternative search focus
-   */
-  handleAlternativeSearchFocus() {
-    try {
-      this.logDebug('Alternative search focus requested');
-      
       const omni = document.getElementById('omni_search');
-      const adv = document.getElementById('advanced-search');
-      const omniVisible = omni && omni.offsetParent !== null && !(adv && adv.offsetParent !== null);
-      if (omniVisible) {
+      if (omni && !isAdvancedSearchOpen()) {
         omni?.focus();
       } else {
         document.getElementById('title-search')?.focus();
       }
     } catch (error) {
-      this.logError('Error with alternative search focus:', error);
+      this.logError('Error with search focus:', error);
     }
   }
 
@@ -342,17 +309,6 @@ export class NavigationShortcuts {
    */
   cleanup() {
     try {
-      // Unbind all shortcuts
-      for (const key of this.bindings.keys()) {
-        if (key.includes('|')) {
-          // Handle multi-key bindings
-          const keys = key.split('|');
-          keys.forEach(k => Mousetrap.unbind(k));
-        } else {
-          Mousetrap.unbind(key);
-        }
-      }
-      Mousetrap.unbind("esc", 'keyup');
       this.escapeGesture.cancelHold();
       
       this.bindings.clear();

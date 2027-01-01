@@ -12,7 +12,6 @@ import {
   selectNext,
   selectPrev
 } from './navigation-functions.js';
-import { setupNavigationEventHandlers } from './event-handlers.js';
 
 // Import debug logger
 let debugLog = null;
@@ -40,18 +39,6 @@ class NavigationModule {
   }
 
   /**
-   * Initialize the navigation module
-   */
-  initializeNavigation() {
-    // Setup event handlers for navigation
-    setupNavigationEventHandlers();
-    debugLog?.info('Navigation Module initialized', { 
-      module: 'navigation',
-      function: 'initializeNavigation'
-    });
-  }
-
-  /**
    * Initialize the module (standardized method)
    * @param {Object} dependencies - Module dependencies
    * @returns {Promise<boolean>} Success status
@@ -65,9 +52,6 @@ class NavigationModule {
 
       configureNavigationDependencies(dependencies);
 
-      // Call the existing initialization logic
-      this.initializeNavigation();
-      
       debugLog?.info('Navigation module initialized successfully', { 
         module: 'navigation', 
         function: 'init' 

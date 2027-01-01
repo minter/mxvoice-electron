@@ -16,7 +16,6 @@ export default [
         jQuery: 'readonly',
         electron: 'readonly',
         bootstrap: 'readonly',
-        Mousetrap: 'readonly',
         WaveSurfer: 'readonly',
         categories: 'writable',
         customConfirm: 'readonly',

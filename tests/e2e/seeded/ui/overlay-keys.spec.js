@@ -43,6 +43,18 @@ test.describe('Keys under dialogs and menus', () => {
     if (suiteRoot) fs.rmSync(suiteRoot, { recursive: true, force: true });
   });
 
+  test('F1 in search plays once after keyboard cleanup and reinitialization', async () => {
+    const search = page.locator('#omni_search');
+    await search.focus();
+    await page.evaluate(() => window.keyboardManager.cleanup());
+    await search.press('F1');
+    await expect(nowPlaying(page)).not.toHaveAttribute('songid');
+    await page.evaluate(() => window.keyboardManager.setupKeyboardShortcuts());
+    await search.press('F1');
+    await expect(nowPlaying(page)).toHaveAttribute('songid', '1002');
+    await expect(f1Hotkey(page).locator('.played-pill')).toHaveAttribute('data-count', '1');
+  });
+
   async function playSelected() {
     await page.keyboard.press('Enter');
     await expect(nowPlaying(page)).toHaveAttribute('songid', '1001', { timeout: 5000 });
@@ -141,7 +153,7 @@ test.describe('Keys under dialogs and menus', () => {
   });
 
   test('Return on the song form volume slider plays nothing', async () => {
-    // The slider has class="mousetrap", so Mousetrap's own rule lets keys
+    // The slider opts into global shortcuts, so the input rule lets keys
     // through there; the dialog guard is what stops Return
     const row = page.locator('#search_results tbody tr').filter({ hasText: 'Got The Time' });
     await row.click({ button: 'right' });

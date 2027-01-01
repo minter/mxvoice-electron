@@ -15,7 +15,7 @@ Vanilla JS + Bootstrap 5 renderer, no bundler. Native ES modules loaded via `<sc
 ## Architecture Gotchas
 
 - **No bundler** — bare npm specifiers (`'package-name'`) don't resolve in renderer. Use relative paths to `.mjs`/`.js` files in `node_modules/dist/`, or load via `<script>` tag as a global.
-- **npm packages as globals** — Howler, WaveSurfer, Mousetrap, DOMPurify are loaded via `<script>` tags in `index.html`, accessed as `window.Howl`, `window.WaveSurfer`, etc.
+- **npm packages as globals** — Howler, WaveSurfer, DOMPurify are loaded via `<script>` tags in `index.html`, accessed as `window.Howl`, `window.WaveSurfer`, etc.
 - **JSON can't be ES-imported** — Electron enforces strict MIME type checking. Use `.js` files with `export default` instead.
 - **IPC responses are wrapped** — all `secureElectronAPI` calls return `{ success, data }` or `{ success, value }` objects, not raw values. Always unwrap before use.
 - **Module registry requires `export default`** — the bootstrap loader (`app-bootstrap/index.js`) checks `module.default` to register modules in `window.moduleRegistry`.
@@ -123,4 +123,4 @@ When adding user-facing features, add tour steps to `src/renderer/modules/whats-
 - Renderer modules use `window.debugLog?.info/warn/error()` for logging with `{ module, function }` context objects
 - Bootstrap modals: use `safeShowModal`/`safeHideModal` from `src/renderer/modules/ui/bootstrap-helpers.js`
 - Profile preferences: `secureElectronAPI.profile.getPreference(key)` / `setPreference(key, value)` — returns wrapped `{ success, value }`
-- F1-F12 keys bound via Mousetrap for hotkey playback; Delete/Backspace to clear
+- F1-F12 keys bound via ShortcutRegistry for hotkey playback; Delete/Backspace to clear

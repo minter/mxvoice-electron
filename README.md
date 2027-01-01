@@ -349,7 +349,7 @@ To publish Windows releases, use your preferred workflow for uploading the signe
 - **Database**: `node-sqlite3-wasm` - SQLite WebAssembly module for cross-platform database support
 - **UI Framework**: Bootstrap 5 with custom adapter (no jQuery required)
 - **Audio**: Howler.js for audio playback, WaveSurfer.js for waveform visualization
-- **Hotkeys**: Mousetrap for keyboard shortcut binding
+- **Hotkeys**: Native keyboard events managed by ShortcutRegistry
 - **Guided Tours**: Driver.js for "What's New" feature tours
 - **Auto-updates**: `electron-updater` with GitHub provider support
 - **Audio Metadata**: `music-metadata` for extracting audio file metadata

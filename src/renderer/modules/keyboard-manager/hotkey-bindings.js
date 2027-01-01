@@ -55,21 +55,9 @@ export class HotkeyBindings {
       for (let i = 1; i <= 12; i++) {
         const fkey = `f${i}`;
         
-        // Global F-key binding
-        Mousetrap.bind(fkey, () => {
-          this.handleFunctionKey(fkey);
-        });
-        
-        // Search field F-key binding (if search field exists)
-        if (this.searchField) {
-          Mousetrap(this.searchField).bind(fkey, () => {
-            this.handleFunctionKey(fkey);
-          });
-        }
-        
         this.bindings.set(fkey, {
           key: fkey,
-          handler: 'handleFunctionKey',
+          handler: () => this.handleFunctionKey(fkey),
           context: 'global+search',
           description: `Play song from hotkey ${fkey.toUpperCase()}`
         });
@@ -133,47 +121,6 @@ export class HotkeyBindings {
   }
 
   /**
-   * Unbind a specific function key
-   * @param {string} fkey - Function key to unbind
-   * @returns {boolean} - Success status
-   */
-  unbindFunctionKey(fkey) {
-    try {
-      Mousetrap.unbind(fkey);
-      
-      if (this.searchField) {
-        Mousetrap(this.searchField).unbind(fkey);
-      }
-      
-      this.bindings.delete(fkey);
-      this.logInfo(`Function key ${fkey} unbound successfully`);
-      return true;
-    } catch (error) {
-      this.logError(`Error unbinding function key ${fkey}:`, error);
-      return false;
-    }
-  }
-
-  /**
-   * Unbind all function keys
-   * @returns {boolean} - Success status
-   */
-  unbindAll() {
-    try {
-      for (let i = 1; i <= 12; i++) {
-        this.unbindFunctionKey(`f${i}`);
-      }
-      
-      this.bindings.clear();
-      this.logInfo('All function key bindings cleared');
-      return true;
-    } catch (error) {
-      this.logError('Error unbinding all function keys:', error);
-      return false;
-    }
-  }
-
-  /**
    * Get statistics about hotkey bindings
    * @returns {Object} - Statistics
    */
@@ -193,7 +140,7 @@ export class HotkeyBindings {
    */
   cleanup() {
     try {
-      this.unbindAll();
+      this.bindings.clear();
       this.searchField = null;
       this.isInitialized = false;
       this.logInfo('Hotkey bindings cleaned up');

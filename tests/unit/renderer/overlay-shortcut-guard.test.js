@@ -3,8 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 const {
   isFunctionKeyCombo,
   isOverlayOpen,
-  shouldStopShortcut,
-  installOverlayShortcutGuard
+  shouldStopShortcut
 } = await import('../../../src/renderer/modules/keyboard-manager/overlay-shortcut-guard.js');
 
 // A document with an optional shown dialog, tour, and the two menus' display styles
@@ -99,45 +98,5 @@ describe('shouldStopShortcut', () => {
   it('uses the base rule with nothing open', () => {
     expect(shouldStopShortcut({ combo: 'return', doc: fakeDoc(), baseStop: () => false })).toBe(false);
     expect(shouldStopShortcut({ combo: 'return', doc: fakeDoc(), baseStop: () => true })).toBe(true);
-  });
-});
-
-describe('installOverlayShortcutGuard', () => {
-  function FakeMousetrap() {}
-  const makeCtor = () => {
-    const ctor = function () {};
-    ctor.prototype.stopCallback = vi.fn(function () { return this.inField === true; });
-    return ctor;
-  };
-
-  it('wraps stopCallback once, calling the base with the instance', () => {
-    const Ctor = makeCtor();
-    const base = Ctor.prototype.stopCallback;
-    let doc = fakeDoc();
-    const docRef = { get current() { return doc; } };
-    expect(installOverlayShortcutGuard(Ctor, () => docRef.current)).toBe(true);
-    expect(installOverlayShortcutGuard(Ctor, () => docRef.current)).toBe(true);
-    const instance = new Ctor();
-    const event = {};
-    const element = {};
-
-    expect(instance.stopCallback(event, element, 'return', undefined)).toBe(false);
-    expect(base).toHaveBeenCalledTimes(1);
-    expect(base.mock.contexts[0]).toBe(instance);
-    expect(base).toHaveBeenCalledWith(event, element, 'return', undefined);
-
-    doc = fakeDoc({ modal: true });
-    expect(instance.stopCallback(event, element, 'return')).toBe(true);
-    expect(instance.stopCallback(event, element, 'f5')).toBe(false);
-    // Installed twice, but the base runs once per check
-    expect(base).toHaveBeenCalledTimes(2);
-    // The event's type reaches the guard: a keyup passes under the dialog
-    expect(instance.stopCallback({ type: 'keyup' }, element, 'esc')).toBe(false);
-  });
-
-  it('does nothing without a Mousetrap prototype', () => {
-    expect(installOverlayShortcutGuard(undefined)).toBe(false);
-    expect(installOverlayShortcutGuard(FakeMousetrap)).toBe(false);
-    expect(installOverlayShortcutGuard(Object.assign(() => {}, { prototype: undefined }))).toBe(false);
   });
 });

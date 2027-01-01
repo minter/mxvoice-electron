@@ -181,8 +181,6 @@ describe('Esc stop gesture wiring', () => {
   const quietLog = () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() });
 
   it('Shift+Esc key repeat during a fade does not cut', async () => {
-    const bind = vi.fn();
-    globalThis.Mousetrap = Object.assign(vi.fn(() => ({ bind, unbind: vi.fn() })), { bind, unbind: vi.fn() });
     const { NavigationShortcuts } = await import('../../../src/renderer/modules/keyboard-manager/navigation-shortcuts.js');
 
     // Global binding: the first keydown fades, held-key repeats change nothing
@@ -224,10 +222,7 @@ describe('Esc stop gesture wiring', () => {
     expect(repeat.preventDefault).toHaveBeenCalled();
   });
 
-  it('binds Esc keydown through the registry and Esc keyup directly', async () => {
-    const bind = vi.fn();
-    const unbind = vi.fn();
-    globalThis.Mousetrap = Object.assign(vi.fn(() => ({ bind, unbind })), { bind, unbind });
+  it('binds Esc keydown and keyup together through the registry', async () => {
     const { NavigationShortcuts } = await import('../../../src/renderer/modules/keyboard-manager/navigation-shortcuts.js');
 
     const stopPlaying = vi.fn();
@@ -238,12 +233,9 @@ describe('Esc stop gesture wiring', () => {
     });
     nav.setupAudioControls();
 
-    const keyup = bind.mock.calls.find(([combo, , action]) => combo === 'esc' && action === 'keyup');
-    expect(keyup).toBeDefined();
-
-    // Tap: registry keydown, then the direct keyup binding
-    nav.getBindings().get('esc').handler({});
-    expect(keyup[1]()).toBe(false);
+    const esc = nav.getBindings().get('esc');
+    esc.handler({});
+    esc.onRelease();
     expect(stopPlaying).toHaveBeenCalledWith(false);
 
     // During a fade, keydown alone cuts
@@ -252,7 +244,7 @@ describe('Esc stop gesture wiring', () => {
     expect(stopPlaying).toHaveBeenCalledTimes(2);
 
     nav.cleanup();
-    expect(unbind).toHaveBeenCalledWith('esc', 'keyup');
+    expect(nav.getBindings().size).toBe(0);
   });
 
   it('runs the same gesture in search fields, keeping Shift+Esc as a fade', async () => {

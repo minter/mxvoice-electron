@@ -251,7 +251,7 @@ test.describe('Playback - fade out', () => {
     });
     await startPlayback();
 
-    // Search fields handle Esc themselves; Mousetrap skips text inputs
+    // Search fields handle Esc themselves; the shortcut registry skips text inputs
     await page.locator('#omni_search').focus();
     await holdEscape();
     expect(await isFadingOut()).toBe(true);

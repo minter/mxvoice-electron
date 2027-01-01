@@ -13,7 +13,6 @@
 import { HotkeyBindings } from './hotkey-bindings.js';
 import { NavigationShortcuts } from './navigation-shortcuts.js';
 import { ShortcutRegistry } from './shortcut-registry.js';
-import { installOverlayShortcutGuard } from './overlay-shortcut-guard.js';
 
 /**
  * KeyboardManager class coordinates all keyboard shortcut functionality
@@ -42,10 +41,7 @@ export class KeyboardManager {
     try {
       this.logInfo('Starting keyboard manager initialization...');
 
-      // Dialogs and menus own Return, Space and Esc; F1-F12 still play
-      if (!installOverlayShortcutGuard()) {
-        this.logWarn('Mousetrap not available; shortcuts are not paused under dialogs');
-      }
+      if (this.isInitialized) return true;
 
       // Step 1: Initialize shortcut registry first
       this.logInfo('Initializing shortcut registry...');
@@ -85,6 +81,7 @@ export class KeyboardManager {
       return true;
 
     } catch (error) {
+      this.cleanup();
       this.logError('Failed to initialize keyboard manager:', error);
       this.isInitialized = false;
       return false;
@@ -97,17 +94,8 @@ export class KeyboardManager {
    */
   async registerDefaultShortcuts() {
     try {
-      // Register F1-F12 hotkeys in the registry
-      for (let i = 1; i <= 12; i++) {
-        const fkey = `f${i}`;
-        this.shortcutRegistry.registerShortcut(fkey, 
-          () => this.hotkeyBindings.handleFunctionKey(fkey),
-          {
-            category: 'hotkeys',
-            description: `Play song from hotkey ${fkey.toUpperCase()}`,
-            context: 'global'
-          }
-        );
+      for (const [key, binding] of this.hotkeyBindings.getBindings()) {
+        this.shortcutRegistry.registerShortcut(key, binding.handler, { ...binding, category: 'hotkeys' });
       }
 
       // Register Delete/Backspace for hotkey removal
@@ -176,16 +164,8 @@ export class KeyboardManager {
       });
 
       // Register navigation shortcuts
-      const navigationBindings = this.navigationShortcuts.getBindings();
-      for (const [key, config] of navigationBindings) {
-        this.shortcutRegistry.registerShortcut(key, 
-          config.handler,
-          {
-            category: 'navigation',
-            description: config.description,
-            context: config.context
-          }
-        );
+      for (const [key, binding] of this.navigationShortcuts.getBindings()) {
+        this.shortcutRegistry.registerShortcut(key, binding.handler, { ...binding, category: 'navigation' });
       }
 
       this.logInfo('Default shortcuts registered in registry');

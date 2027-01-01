@@ -1,6 +1,6 @@
 ## Keyboard Manager Module
 
-Comprehensive keyboard shortcut management including F1-F12 hotkey bindings, navigation shortcuts, and dynamic shortcut registration. Uses Mousetrap for key binding.
+Comprehensive keyboard shortcut management including F1-F12 hotkey bindings, navigation shortcuts, and dynamic shortcut registration. ShortcutRegistry owns the document keydown and keyup listeners and aborts them on cleanup.
 
 ### Structure
 ```
@@ -21,7 +21,7 @@ keyboard-manager/
 
 - **NavigationShortcuts** (`navigation-shortcuts.js`) — Arrow key navigation through search results, Enter to play selected song, Escape to clear selection. Handles focus management between search field and results.
 
-- **EscapeStopGesture** (`escape-stop-gesture.js`) — One-handed stop on Esc: a tap cuts the music when the key comes back up, holding it for 300 ms fades out, and Esc during a fade cuts at once. Used by NavigationShortcuts (Esc keydown via the registry, keyup bound directly) and by the search form, whose inputs Mousetrap skips. Shift+Esc still fades straight away.
+- **EscapeStopGesture** (`escape-stop-gesture.js`) — One-handed stop on Esc: a tap cuts the music when the key comes back up, holding it for 300 ms fades out, and Esc during a fade cuts at once. Used by NavigationShortcuts (both Esc events via the registry) and by the search form, whose inputs the registry skips. Shift+Esc still fades straight away.
 
 - **ShortcutRegistry** (`shortcut-registry.js`) — Central registry for all keyboard shortcuts. Supports registering, unregistering, and listing active shortcuts. Prevents conflicts between shortcut groups.
 
