@@ -9,6 +9,7 @@
  * @module hotkey-operations
  */
 
+import { animateCSS } from '../utils/animation-utils.js';
 import { getHotkeyElementFromActiveTab } from './hotkey-ui.js';
 
 /**
@@ -44,9 +45,7 @@ function playSongFromHotkey(hotkey, _options = {}) {
     // Hotkey playback should not affect holding tank mode
     // Just play the song without changing autoplay state
     this?.moduleRegistry?.audio?.playSongFromId?.(song_id, { trigger_method: 'hotkey' });
-    if (typeof animateCSS === 'function' && hotkeyElement) {
-      animateCSS(hotkeyElement, "flipInX");
-    }
+    animateCSS(hotkeyElement, 'flipInX');
   } else {
     window.debugLog?.warn('No song assigned to hotkey ' + hotkey + ' in active tab', {
       module: 'hotkey-operations',

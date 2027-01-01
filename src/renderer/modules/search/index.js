@@ -8,7 +8,7 @@
 // Import search sub-modules
 import * as searchEngine from './search-engine.js';
 import * as liveSearch from './live-search.js';
-import { getAdvancedSearchValues } from './search-form-utils.js';
+import { isAdvancedSearchOpen, getAdvancedSearchValues } from './search-form-utils.js';
 
 // Import debug logger
 let debugLog = null;
@@ -106,8 +106,7 @@ class SearchModule {
     }
 
     // Apply advanced search filters if advanced search is visible
-    const adv = document.getElementById('advanced-search');
-    if (adv && adv.offsetParent !== null) {
+    if (isAdvancedSearchOpen()) {
       const { title, artist, info, since } = getAdvancedSearchValues();
 
       if (title.length) {

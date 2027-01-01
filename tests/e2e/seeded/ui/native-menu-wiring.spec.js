@@ -104,10 +104,6 @@ test.describe('Native menu wiring', () => {
     await expect(advancedButton).toHaveAttribute('aria-expanded', 'false');
     await triggerMenuItem('Show/Hide Advanced Search');
     await expect(advancedButton).toHaveAttribute('aria-expanded', 'true', { timeout: 5000 });
-    await page.waitForFunction(
-      () => !document.querySelector('#advanced-search')?.classList.contains('animate__animated'),
-      { timeout: 5000 }
-    );
     await triggerMenuItem('Show/Hide Advanced Search');
     await expect(advancedButton).toHaveAttribute('aria-expanded', 'false', { timeout: 5000 });
   });

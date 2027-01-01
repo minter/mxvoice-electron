@@ -5,6 +5,7 @@
  * Includes search form submission, live search, category filters, and advanced search.
  */
 
+import { isAdvancedSearchOpen } from '../search/search-form-utils.js';
 import { clearSearchTimeout } from '../search/search-timeout.js';
 import { EscapeStopGesture } from '../keyboard-manager/escape-stop-gesture.js';
 
@@ -276,8 +277,7 @@ export default class SearchEvents {
         this.debugLog?.debug('Advanced search field changed');
         
         // When advanced search is active, trigger live search even if omni_search is empty
-        const adv = document.getElementById('advanced-search');
-        if (adv && adv.offsetParent !== null) {
+        if (isAdvancedSearchOpen()) {
           if (this.moduleRegistry.search?.triggerLiveSearch) {
             this.moduleRegistry.search.triggerLiveSearch();
             this.debugLog?.info('triggerLiveSearch called successfully from advanced search');
