@@ -822,7 +822,7 @@ h6 a {
 
 #audio_progress {
   background-color: #007bff !important;
-  transition: width 0.1s ease;
+  transition: none; /* a transition keeps layout running on every frame */
   height: 100%;
   min-width: 0;
   border-radius: 6px;

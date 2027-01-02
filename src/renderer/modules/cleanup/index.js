@@ -3,10 +3,11 @@
  * 
  * Handles cleanup of resources when the window is closing or reloading.
  * Profile switching reloads the main window in-process, so this is what
- * stops the old profile's audio and animation frames.
+ * stops the old profile's audio and progress clock.
  */
 
 import sharedState from '../shared-state.js';
+import { stopPlaybackTimer } from '../audio/playback-timer.js';
 
 let debugLog = null;
 let eventCoordination = null;
@@ -58,8 +59,8 @@ function handleBeforeUnload(_event) {
  */
 function performCleanup() {
   try {
-    // 1. Cancel any active animation frames
-    cleanupAnimationFrames();
+    // 1. Stop the progress clock
+    stopPlaybackTimer();
     
     // 2. Unload audio resources
     cleanupAudio();
@@ -75,31 +76,6 @@ function performCleanup() {
     debugLog?.error('Error during cleanup', {
       module: 'cleanup',
       function: 'performCleanup',
-      error: error.message
-    });
-  }
-}
-
-/**
- * Cancel any active requestAnimationFrame callbacks
- */
-function cleanupAnimationFrames() {
-  try {
-    const animationId = sharedState.get('globalAnimation');
-    if (animationId) {
-      cancelAnimationFrame(animationId);
-      sharedState.set('globalAnimation', null);
-      
-      debugLog?.info('Animation frame canceled', {
-        module: 'cleanup',
-        function: 'cleanupAnimationFrames',
-        animationId: animationId
-      });
-    }
-  } catch (error) {
-    debugLog?.warn('Failed to cleanup animation frames', {
-      module: 'cleanup',
-      function: 'cleanupAnimationFrames',
       error: error.message
     });
   }

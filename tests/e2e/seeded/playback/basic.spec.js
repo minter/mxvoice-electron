@@ -235,6 +235,31 @@ test.describe('Playback - basic', () => {
     await expect(songNowPlaying).toHaveText('Eat It by Weird Al Yankovic');
   });
 
+  test('the waveform is read only while it is showing', async () => {
+    const decodedSeconds = () => page.evaluate(() =>
+      window.sharedState.get('wavesurfer')?.getDecodedData()?.duration ?? 0);
+    const playing = () => page.evaluate(() => !!window.sharedState.get('sound')?.playing());
+    await expect(page.locator('#waveform')).toHaveClass(/hidden/);
+
+    const searchInput = page.locator('#omni_search');
+    await searchInput.fill('Eat It');
+    await searchInput.press('Enter');
+    const row = page.locator('#search_results tbody tr').first();
+    await expect(row).toContainText('Eat It');
+    await row.dblclick();
+    await expect.poll(playing).toBe(true);
+    await expect.poll(() => page.locator('#audio_progress').evaluate((el) => parseFloat(el.style.width) || 0)).toBeGreaterThan(0);
+    expect(await decodedSeconds()).toBeLessThan(0.1);
+
+    await page.locator('#waveform_button').click();
+    await expect.poll(decodedSeconds).toBeGreaterThan(0.5);
+
+    await page.locator('#waveform_button').click();
+    await expect(page.locator('#waveform')).toHaveClass(/hidden/);
+    await expect.poll(decodedSeconds).toBeLessThan(0.1);
+    await page.evaluate(() => window.moduleRegistry.audio.stopPlaying());
+  });
+
   test('waveform display and interaction', async () => {
     // Search for "Eat It" song
     const searchInput = page.locator('#omni_search');

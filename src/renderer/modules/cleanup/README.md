@@ -11,7 +11,7 @@ Profile switching reloads the main window in-process, so this module is what rel
 
 ## What Gets Cleaned Up
 
-1. **Animation Frames**: Cancels any active `requestAnimationFrame` callbacks used for time tracking
+1. **Playback Timer**: Stops the timer used for time tracking
 2. **Audio Resources**: Unloads Howler.js sound instances and removes event listeners
 3. **Event Listeners**: Cleans up delegated event handlers through the event coordination system
 
@@ -83,13 +83,12 @@ cleanup(); // Force cleanup now
 
 ## Resources Cleaned
 
-### Animation Frames
+### Playback Timer
 
-Cancels the global animation frame used for audio time tracking:
+Stops the timer used for audio time tracking:
 
 ```javascript
-const animationId = sharedState.get('globalAnimation');
-cancelAnimationFrame(animationId);
+stopPlaybackTimer();
 ```
 
 ### Audio Resources
@@ -129,14 +128,12 @@ To verify cleanup is working:
 // 1. Start audio playback
 // 2. Check shared state
 console.log(sharedState.get('sound')); // Should show Howl instance
-console.log(sharedState.get('globalAnimation')); // Should show animation ID
 
 // 3. Trigger cleanup
 cleanup();
 
 // 4. Verify cleanup
 console.log(sharedState.get('sound')); // Should be null
-console.log(sharedState.get('globalAnimation')); // Should be null
 ```
 
 ## Related Modules

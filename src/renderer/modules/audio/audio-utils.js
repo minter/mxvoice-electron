@@ -7,6 +7,14 @@
 
 // Import shared state
 import sharedState from '../shared-state.js';
+import { schedulePlaybackTick, stopPlaybackTimer } from './playback-timer.js';
+import { clearWaveform, moveWaveform } from './waveform.js';
+
+// Each DOM write costs a layout, and the clock changes once a second
+function setText(id, text) {
+  const element = document.getElementById(id);
+  if (element && element.textContent !== text) element.textContent = text;
+}
 
 /**
  * Howler.js utility functions for audio operations
@@ -38,21 +46,14 @@ export const howlerUtils = {
 
   /**
    * Update the audio time tracker and progress display
-   * This function handles real-time audio progress updates
+   * Each call schedules the next, until the sound ends or stopPlaybackTimer()
    */
   updateTimeTracker: function () {
     const sound = sharedState.get('sound');
-    const globalAnimation = sharedState.get('globalAnimation');
-    let wavesurfer = sharedState.get('wavesurfer');
 
     if (!sound || !howlerUtils.isLoaded(sound)) {
-      if (globalAnimation) {
-        cancelAnimationFrame(globalAnimation);
-        sharedState.set('globalAnimation', null);
-      }
-      if (wavesurfer) {
-        wavesurfer.empty();
-      }
+      stopPlaybackTimer();
+      clearWaveform();
       return;
     }
 
@@ -61,16 +62,14 @@ export const howlerUtils = {
 
     // Wait for duration to be available before computing progress
     if (totalDuration <= 0) {
-      const newAnimation = requestAnimationFrame(
-        howlerUtils.updateTimeTracker.bind(howlerUtils)
-      );
-      sharedState.set('globalAnimation', newAnimation);
+      schedulePlaybackTick(howlerUtils.updateTimeTracker);
       return;
     }
 
     // End-point detection: stop playback when reaching the end trim point
     const endTime = sharedState.get('trackEndTime');
     if (endTime != null && seek >= endTime) {
+      stopPlaybackTimer();
       sound.stop();
       // sound.stop() doesn't fire onend, so trigger end logic manually
       if (typeof window.songEndedFromTrimPoint === 'function') {
@@ -90,15 +89,10 @@ export const howlerUtils = {
     const percent_elapsed = effectiveDuration > 0 ? (effectiveSeek / effectiveDuration) : 0;
     const progressBar = document.getElementById('audio_progress');
     if (progressBar) progressBar.style.width = (Math.min(percent_elapsed * 100, 100) || 0) + '%';
-    // Sync wavesurfer with full-track position (not trimmed) for accurate waveform display
-    const fullPercent = seek / totalDuration;
-    if (!isNaN(fullPercent) && wavesurfer) {
-      wavesurfer.seekTo(Math.min(fullPercent, 1));
-    }
-    const timer = document.getElementById('timer');
-    const duration = document.getElementById('duration');
-    if (timer) timer.textContent = currentTime;
-    if (duration) duration.textContent = `-${remainingTime}`;
+    // The waveform shows the whole file, so its position ignores the trim
+    moveWaveform(seek / totalDuration);
+    setText('timer', currentTime);
+    setText('duration', `-${remainingTime}`);
 
     // Early crossfade trigger: start next track before current one ends
     if (!sharedState.get('crossfadeTriggered') && remaining > 0) {
@@ -109,10 +103,11 @@ export const howlerUtils = {
       }
     }
 
-    const newAnimation = requestAnimationFrame(
-      howlerUtils.updateTimeTracker.bind(howlerUtils)
+    // Wake exactly at the trim point, not up to a tick after it
+    schedulePlaybackTick(
+      howlerUtils.updateTimeTracker,
+      endTime != null ? (endTime - seek) * 1000 : undefined
     );
-    sharedState.set('globalAnimation', newAnimation);
   },
 };
 

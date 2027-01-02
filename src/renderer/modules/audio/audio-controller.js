@@ -11,6 +11,7 @@
 import { getPreference } from '../preferences/profile-preference-adapter.js';
 
 import { cancelPendingPlayback } from './playback-replacement.js';
+import { stopPlaybackTimer } from './playback-timer.js';
 
 // Import shared state
 import sharedState from '../shared-state.js';
@@ -96,7 +97,6 @@ function stopPlaying(fadeOut = false) {
   const sound = sharedState.get('sound');
   const autoplay = sharedState.get('autoplay');
   const holdingTankMode = sharedState.get('holdingTankMode');
-  const globalAnimation = sharedState.get('globalAnimation');
 
   debugLog?.info('🔍 sound object:', {
     module: 'audio-controller',
@@ -114,11 +114,8 @@ function stopPlaying(fadeOut = false) {
     holdingTankMode: holdingTankMode
   });
   
-  // Cancel any ongoing animation frame to prevent memory leaks
-  if (globalAnimation) {
-    cancelAnimationFrame(globalAnimation);
-    sharedState.set('globalAnimation', null);
-  }
+  // Stop the progress clock
+  stopPlaybackTimer();
   
   if (sound) {
     debugLog?.info('🔍 Sound exists, stopping...', { 
@@ -221,7 +218,6 @@ function pausePlaying(fadeOut = false) {
     fadeOut: fadeOut
   });
   const sound = sharedState.get('sound');
-  const globalAnimation = sharedState.get('globalAnimation');
   
   debugLog?.info('🔍 sound object:', { 
     module: 'audio-controller',
@@ -252,11 +248,8 @@ function pausePlaying(fadeOut = false) {
       trackPlaybackControl(fadeOut ? 'pause_fade' : 'pause');
       showPlayButton();
 
-      // Cancel animation frame to prevent memory leaks
-      if (globalAnimation) {
-        cancelAnimationFrame(globalAnimation);
-        sharedState.set('globalAnimation', null);
-      }
+      // Stop the progress clock
+      stopPlaybackTimer();
       
       // Clear any existing fade event handlers to prevent conflicts
       sound.off("fade");
@@ -325,12 +318,8 @@ function resetUIState() {
     function: 'resetUIState'
   });
   
-  // Cancel any ongoing animation frame to prevent memory leaks
-  const globalAnimation = sharedState.get('globalAnimation');
-  if (globalAnimation) {
-    cancelAnimationFrame(globalAnimation);
-    sharedState.set('globalAnimation', null);
-  }
+  // Stop the progress clock
+  stopPlaybackTimer();
   
   const duration = document.getElementById('duration'); if (duration) duration.textContent = '0:00';
   const timer = document.getElementById('timer'); if (timer) timer.textContent = '0:00';

@@ -1,4 +1,6 @@
-function prepareCrossfadeTransition({ sharedState, durationMs, cancelAnimationFrame }) {
+import { stopPlaybackTimer } from './playback-timer.js';
+
+function prepareCrossfadeTransition({ sharedState, durationMs }) {
   const outgoingSound = sharedState.get('sound');
   if (outgoingSound?.playing()) {
     sharedState.set('outgoingSound', outgoingSound);
@@ -14,8 +16,7 @@ function prepareCrossfadeTransition({ sharedState, durationMs, cancelAnimationFr
     outgoingSound.unload();
   }
 
-  const animationFrame = sharedState.get('globalAnimation');
-  if (animationFrame) cancelAnimationFrame(animationFrame);
+  stopPlaybackTimer();
   return outgoingSound || null;
 }
 
