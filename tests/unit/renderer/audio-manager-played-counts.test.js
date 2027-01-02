@@ -2,12 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const recordPlay = vi.fn();
 const loadSongForPlayback = vi.fn();
-const resolveAudioSource = vi.fn();
 const sounds = [];
 
 vi.mock('../../../src/renderer/modules/shows/played-counts.js', () => ({ recordPlay, default: { recordPlay } }));
 vi.mock('../../../src/renderer/modules/audio/playback-song-loader.js', () => ({ loadSongForPlayback }));
-vi.mock('../../../src/renderer/modules/audio/audio-source-resolver.js', () => ({ resolveAudioSource }));
 vi.mock('../../../src/renderer/modules/audio/playback-error-presenter.js', () => ({ showMissingAudioFile: vi.fn() }));
 // The UI side of a start is covered elsewhere
 vi.mock('../../../src/renderer/modules/audio/playback-start.js', () => ({ handlePlaybackStarted: vi.fn() }));
@@ -84,9 +82,28 @@ describe('played counts at playback start', () => {
     sounds.length = 0;
     sharedState.reset();
     loadSongForPlayback.mockReset();
-    resolveAudioSource.mockReset();
-    loadSongForPlayback.mockImplementation(async (id) => ({ success: true, filename: `${id}.mp3`, row: {} }));
-    resolveAudioSource.mockResolvedValue({ success: true, source: 'file:///music/a.mp3' });
+    loadSongForPlayback.mockImplementation(async (id) => ({ success: true, filename: `${id}.mp3`, row: {}, sourceResult: { success: true, source: [`/music/${id}.mp3`] } }));
+  });
+
+  it('ignores a slower earlier cue when a newer hotkey wins', async () => {
+    const pending = Promise.withResolvers();
+    loadSongForPlayback.mockReturnValueOnce(pending.promise);
+    const first = manager.playSongFromId('7');
+    await manager.playSongFromId('8');
+    pending.resolve({ success: true, filename: '7.mp3', row: {}, sourceResult: { success: true, source: ['/music/7.mp3'] } });
+    await first;
+    expect(sounds).toHaveLength(1);
+    expect(sounds[0].options.src).toEqual(['/music/8.mp3']);
+    expect(recordPlay.mock.calls).toEqual([['8']]);
+  });
+
+  it('cancels a pending cue on stop, even before a sound exists', async () => {
+    const { stopPlaying } = await import('../../../src/renderer/modules/audio/audio-controller.js');
+    const pending = manager.playSongFromId('7');
+    stopPlaying();
+    await pending;
+    expect(sounds).toHaveLength(0);
+    expect(recordPlay).not.toHaveBeenCalled();
   });
 
   it('counts a play once, when its playback starts, and not again on resume', async () => {
@@ -133,7 +150,9 @@ describe('played counts at playback start', () => {
   it('does not count a song that cannot be loaded or whose file is missing', async () => {
     loadSongForPlayback.mockResolvedValueOnce({ success: false, error: 'Song not found' });
     await manager.playSongFromId('7', {});
-    resolveAudioSource.mockResolvedValueOnce({ success: false, reason: 'missing', error: 'ENOENT' });
+    loadSongForPlayback.mockResolvedValueOnce({
+      success: true, filename: 'missing.mp3', row: {}, sourceResult: { success: false, reason: 'missing' }
+    });
     await manager.playSongFromId('8', {});
     await settle();
     expect(sounds).toHaveLength(0);

@@ -10,6 +10,8 @@
 // Fade length is a profile preference, set in Preferences
 import { getPreference } from '../preferences/profile-preference-adapter.js';
 
+import { cancelPendingPlayback } from './playback-replacement.js';
+
 // Import shared state
 import sharedState from '../shared-state.js';
 import { getSongActionTarget } from '../ui/song-action-target.js';
@@ -72,6 +74,7 @@ function isFadingOut() {
  * @param {boolean} fadeOut - Whether to fade out the audio
  */
 function stopPlaying(fadeOut = false) {
+  cancelPendingPlayback();
   if (fadeOut && isFadingOut()) {
     fadeOut = false;
   }

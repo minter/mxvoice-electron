@@ -8,7 +8,7 @@
 // Import audio sub-modules
 import * as audioManager from './audio-manager.js';
 import * as audioController from './audio-controller.js';
-import { enableTestModeCSP } from './audio-utils.js';
+import { enableTestModeCSP, warmMediaPipeline } from './audio-utils.js';
 import { installAudioProbe, createTestOscillator } from './audio-probe.js';
 
 // Import debug logger
@@ -108,6 +108,8 @@ class AudioModule {
       function: 'setupAudioModule' 
     });
     
+    if (!window.electronTest?.isE2E) warmMediaPipeline();
+
     // Pre-warm audio context for Windows responsiveness
     this.preWarmAudioContext();
     

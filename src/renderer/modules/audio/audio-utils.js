@@ -116,10 +116,23 @@ export const howlerUtils = {
   },
 };
 
+// Have Chromium initialize its HTML media pipeline before the first cue.
+// This is 10 ms of silent 8 kHz PCM. No play(), device output or song cache.
+export function warmMediaPipeline() {
+  if (typeof Audio === 'undefined') return;
+  try {
+    const media = new Audio();
+    media.preload = 'auto';
+    media.src = 'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
+  } catch (error) {
+    window.debugLog?.warn('Media warmup unavailable', { module: 'audio-utils', function: 'warmMediaPipeline', error: error.message });
+  }
+}
+
 /**
  * Create a Howl instance with E2E-aware defaults and production optimizations.
  * - In E2E: force Web Audio path (html5: false) and preload for determinism
- * - In production: use Web Audio API WITHOUT preload for fast, high-quality playback
+ * - In production: stream through HTML5 Audio
  */
 export function createHowl(options = {}) {
   const isE2E = !!(typeof window !== 'undefined' && window.electronTest?.isE2E);

@@ -3,6 +3,9 @@
  * Bodies moved verbatim from ipc-handlers.js — see that file's git history.
  */
 
+import { stat } from 'node:fs/promises';
+import path from 'node:path';
+import { assertTrustedMainFrame, isPathAllowed } from './guards.js';
 import electron from 'electron';
 const { ipcMain } = electron;
 import ipcChannels from '../../../shared/ipc-channels.cjs';
@@ -87,6 +90,36 @@ export function register(deps) {
   });
 
   // Enhanced database operations for secure API
+  // Resolve a fresh row and its authorized file together. The renderer only
+  // supplies an ID, never a directory or an unchecked path to stream.
+  ipcMain.handle(IPC.DATABASE.GET_PLAYBACK_SONG, async (event, songId) => {
+    try {
+      assertTrustedMainFrame(event, getMainWindow, deps.trustedRendererUrl);
+      if (!songId) throw new Error('Song ID is required');
+      const db = getDb();
+      if (!db) throw new Error('Database not initialized');
+      const row = db.prepare('SELECT * FROM mrvoice WHERE id = ?').get(songId);
+      if (!row) throw new Error('Song not found');
+      if (!row.filename) throw new Error('Song has no filename');
+      const directory = deps.directoryPreferenceAuthority.getMusicDirectory();
+      if (!directory) throw new Error('Music directory is not configured');
+      try {
+        const { canonicalPath, allowed } = await isPathAllowed(path.join(directory, row.filename), [directory]);
+        if (!allowed) throw new Error('Path outside the music directory');
+        const file = await stat(canonicalPath);
+        if (!file.isFile()) throw new Error('Not an audio file');
+        if (directory !== deps.directoryPreferenceAuthority.getMusicDirectory() || db !== getDb()) {
+          throw new Error('Library changed during playback lookup');
+        }
+        return { success: true, data: row, filePath: canonicalPath };
+      } catch (error) {
+        return { success: false, data: row, reason: error.code === 'ENOENT' ? 'missing' : 'path', error: error.message };
+      }
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
   ipcMain.handle(IPC.DATABASE.GET_SONG_BY_ID, async (event, songId) => {
     try {
       if (!getDb()) {

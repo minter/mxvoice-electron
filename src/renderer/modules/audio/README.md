@@ -13,6 +13,10 @@ audio/
 └── README.md
 ```
 
+## Cue latency
+
+Production initializes Chromium's media pipeline by loading a silent WAV without playing it. Tests use Web Audio for the signal probe. On each cue, the renderer reads the profile's crossfade setting alongside a single `getPlaybackSong` request. The main process looks up the current song, validates its path against the configured music directory and checks that the file still exists. A later cue or Stop invalidates pending lookups. No song files are preloaded.
+
 ## Exports and interface
 
 - Default export: a singleton instance of the Audio module (class with methods below)
