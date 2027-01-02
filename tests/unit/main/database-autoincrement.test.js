@@ -98,7 +98,10 @@ describe('ensureAutoincrementIds', () => {
     mem.prepare('INSERT INTO mrvoice (title) VALUES (?)').run('a');
     expect(ensureAutoincrementIds(mem, { dbPath: ':memory:', fs }).rebuilt).toBe(true);
     setupDatabaseIndexes(mem);
-    expect(mem.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name LIKE 'idx_%'").all().length).toBe(4);
+    expect(mem.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name LIKE 'idx_%' ORDER BY name")
+      .all().map(row => row.name)).toEqual([
+      'idx_category', 'idx_index', 'idx_info', 'idx_song_browse', 'idx_title'
+    ]);
     mem.close();
   });
 

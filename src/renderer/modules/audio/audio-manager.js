@@ -18,7 +18,7 @@ import { presentPlaybackStarted } from './playback-ui-presenter.js';
 import { createPlaybackSound } from './playback-sound-factory.js';
 import { handlePlaybackStarted } from './playback-start.js';
 import { completeActivePlayback, handlePlaybackCompleted } from './playback-completion.js';
-import { parseCrossfadePreference, prepareForPlaybackReplacement } from './playback-replacement.js';
+import { beginPlaybackRequest, parseCrossfadePreference, prepareForPlaybackReplacement } from './playback-replacement.js';
 import { loadSongForPlayback } from './playback-song-loader.js';
 import { resolvePlaybackTrigger, trackPlaybackFailed, trackSongPlayed } from './playback-analytics.js';
 import { recordPlay } from '../shows/played-counts.js';
@@ -46,11 +46,11 @@ function getDebugLog() {
  */
 function createAndInstallProbe() {
   if (!window.electronTest?.isE2E) return null;
-  
+
   try {
     const ctx = window.Howler?.ctx;
     const masterGain = window.Howler?.masterGain;
-    
+
     if (ctx && (masterGain || ctx.state === 'running')) {
       const probe = createProbeFromHowler(ctx, masterGain);
       if (probe && window.electronTest?.setAudioProbe) {
@@ -83,14 +83,14 @@ let cachedMusicDirectory = null;
  */
 async function ensureAudioContextAndPlay(sound, song_id) {
   try {
-    // Check if Web Audio context exists and is suspended
-    if (window.Howler?.ctx && window.Howler.ctx.state === 'suspended') {
+    // HTML5 streams do not depend on Howler's Web Audio context.
+    if (window.electronTest?.isE2E && window.Howler?.ctx && window.Howler.ctx.state === 'suspended') {
       getDebugLog()?.info('Audio context is suspended, resuming...', {
         module: 'audio-manager',
         function: 'ensureAudioContextAndPlay',
         song_id: song_id
       });
-      
+
       try {
         await window.Howler.ctx.resume();
         getDebugLog()?.info('Audio context resumed successfully', {
@@ -107,10 +107,11 @@ async function ensureAudioContextAndPlay(sound, song_id) {
         });
       }
     }
-    
+
+    if (sharedState.get('sound') !== sound) return undefined;
     // Attempt playback
     const playResult = sound.play();
-    
+
     // Validate playback started
     if (playResult === undefined) {
       getDebugLog()?.warn('sound.play() returned undefined, playback may have failed', {
@@ -119,10 +120,10 @@ async function ensureAudioContextAndPlay(sound, song_id) {
         song_id: song_id,
         soundState: sound.state()
       });
-      
+
       // Wait a moment and check if sound is actually playing
       await new Promise(resolve => setTimeout(resolve, 100));
-      
+
       if (!sound.playing()) {
         getDebugLog()?.error('Playback failed - sound is not playing after play() call', {
           module: 'audio-manager',
@@ -134,7 +135,7 @@ async function ensureAudioContextAndPlay(sound, song_id) {
         return undefined;
       }
     }
-    
+
     // Verify playback is actually happening
     if (playResult !== undefined) {
       // Double-check that the sound is actually playing
@@ -150,7 +151,7 @@ async function ensureAudioContextAndPlay(sound, song_id) {
         }
       }, 200);
     }
-    
+
     getDebugLog()?.info('Playback started successfully', {
       module: 'audio-manager',
       function: 'ensureAudioContextAndPlay',
@@ -159,7 +160,7 @@ async function ensureAudioContextAndPlay(sound, song_id) {
       soundState: sound.state(),
       playing: sound.playing()
     });
-    
+
     return playResult;
   } catch (error) {
     getDebugLog()?.error('Error in ensureAudioContextAndPlay', {
@@ -215,209 +216,158 @@ function updateMusicDirectoryCache(newDirectory) {
  * @param {Object} row - The database row data
  * @param {string} song_id - The database ID of the song
  */
-function playSongWithFilename(filename, row, song_id, options = {}) {
-  getDebugLog()?.info('Playing song', {
-    module: 'audio-manager',
-    function: 'playSongWithFilename',
-    filename: filename,
-    song_id: song_id,
-    title: row?.title,
-    cachedMusicDirectory: cachedMusicDirectory
+async function playSongWithFilename(filename, row, song_id, options = {}) {
+  const isCurrent = beginPlaybackRequest();
+  if (!cachedMusicDirectory) await initializeMusicDirectoryCache();
+  if (!cachedMusicDirectory || !isCurrent()) return;
+  const sourceResult = await resolveAudioSource({
+    musicDirectory: cachedMusicDirectory, filename, pathAPI: securePath, fileSystemAPI: secureFileSystem
+  });
+  if (isCurrent()) startResolvedPlayback(sourceResult, filename, row, song_id, options);
+}
+
+function startResolvedPlayback(sourceResult, filename, row, song_id, options) {
+  if (!sourceResult.success && sourceResult.reason === 'path') {
+    getDebugLog()?.warn('Audio source resolution failed', {
+      module: 'audio-manager',
+      function: 'startResolvedPlayback',
+      error: sourceResult.error,
+    });
+    trackPlaybackFailed('bad_path', { triggerMethod: options.trigger_method });
+    return;
+  }
+  if (!sourceResult.success) {
+    getDebugLog()?.error('Audio file not found', {
+      module: 'audio-manager',
+      function: 'startResolvedPlayback',
+      song_id: song_id,
+      filename: filename,
+      filePath: sourceResult.filePath,
+      title: row?.title,
+      error: sourceResult.error
+    });
+    showMissingAudioFile({ title: row?.title, filename });
+    trackPlaybackFailed('missing_file', { triggerMethod: options.trigger_method });
+    return;
+  }
+  const sound_path = sourceResult.source;
+  // Count the play only once the audio file exists (not for missing files)
+  trackSongPlayed(options.trigger_method);
+
+  // Ensure E2E test mode/probe is initialized right before first playback
+  if (window.electronTest?.isE2E) {
+    createAndInstallProbe();
+  }
+
+  const { trackVolume: trackVolume2, targetVolume: targetVolume2 } = calculatePlaybackVolume(
+    document.getElementById('volume')?.value,
+    row?.volume ?? 100
+  );
+  sharedState.set('trackVolume', trackVolume2);
+  const crossfade = getCrossfadePolicy(options);
+  const shouldCrossfade2 = crossfade.enabled;
+  const crossfadeMs2 = crossfade.durationMs;
+
+  // Handle outgoing sound for crossfade
+  if (shouldCrossfade2) {
+    prepareCrossfadeTransition({
+      sharedState,
+      durationMs: crossfadeMs2,
+      cancelAnimationFrame
+    });
+  }
+
+  // Howler fires play again on every resume; the night's count goes up once per start
+  let counted = false;
+  let failureReported = false;
+  let sound = createPlaybackSound({
+    createHowl,
+    source: sound_path,
+    volume: shouldCrossfade2 ? 0 : targetVolume2,
+    muted:
+      document
+        .getElementById('mute_button')
+        ?.classList.contains('active') || false,
+    debugLog: getDebugLog(),
+    // Howler can repeat an error for one sound; one report per sound is enough
+    onLoadError: (error) => {
+      if (failureReported) return;
+      failureReported = true;
+      trackPlaybackFailed('load_error', { triggerMethod: options.trigger_method, error });
+    },
+    onPlayError: (error) => {
+      if (failureReported) return;
+      failureReported = true;
+      trackPlaybackFailed('play_error', { triggerMethod: options.trigger_method, error });
+    },
+    onPlay: function () {
+      // A loop restart (options.replay) is the play the operator already started
+      if (!counted && !options.replay) {
+        counted = true;
+        recordPlay(song_id);
+      }
+      handlePlaybackStarted({
+        sound,
+        howlerContext: this,
+        crossfade: shouldCrossfade2,
+        targetVolume: targetVolume2,
+        durationMs: crossfadeMs2,
+        sharedState,
+        requestAnimationFrame,
+        updateTimeTracker: howlerUtils.updateTimeTracker,
+        presentPlayback: presentPlaybackStarted,
+        presentation: { songId: song_id, row, source: sound_path, sharedState },
+        ensureAudioProbe: window.electronTest?.isE2E && !window.electronTest?.audioProbe
+          ? createAndInstallProbe
+          : null
+      });
+    },
+    onEnd: function () {
+      handlePlaybackCompleted({
+        sound, songId: song_id, sharedState,
+        onSongEnded: song_ended,
+        replaySong: playSongFromId,
+        autoplayNext: autoplay_next
+      });
+    },
   });
 
-  // Use cached music directory if available, otherwise fetch it
-  
-  const musicDirectoryPromise = cachedMusicDirectory 
-    ? Promise.resolve({ success: true, value: cachedMusicDirectory })
-    : secureStore.get('music_directory').then(result => {
-        // Cache the result for future use
-        if (result.success && result.value) {
-          cachedMusicDirectory = result.value;
-        }
-        return result;
-      });
-  
-  musicDirectoryPromise
-    .then((result) => {
-      // Extract the actual value from the result object
-      const musicDirectory =
-        result.success && result.value ? result.value : null;
+  sharedState.set('sound', sound);
+  const trackBounds = getTrackBounds(row);
+  sharedState.set('trackStartTime', trackBounds.startTime);
+  sharedState.set('trackEndTime', trackBounds.endTime);
+  sharedState.set('crossfadeTriggered', false);
 
-      if (musicDirectory) {
-
-        resolveAudioSource({
-          musicDirectory,
-          filename,
-          pathAPI: securePath,
-          fileSystemAPI: secureFileSystem
-        }).then(async (sourceResult) => {
-            if (!sourceResult.success && sourceResult.reason === 'path') {
-              getDebugLog()?.warn('Audio source resolution failed', {
-                module: 'audio-manager',
-                function: 'playSongWithFilename',
-                error: sourceResult.error,
-              });
-              trackPlaybackFailed('bad_path', { triggerMethod: options.trigger_method });
-              return;
-            }
-            if (!sourceResult.success) {
-              getDebugLog()?.error('Audio file not found', {
-                module: 'audio-manager',
-                function: 'playSongWithFilename',
-                song_id: song_id,
-                filename: filename,
-                filePath: sourceResult.filePath,
-                title: row?.title,
-                error: sourceResult.error
-              });
-              showMissingAudioFile({ title: row?.title, filename });
-              trackPlaybackFailed('missing_file', { triggerMethod: options.trigger_method });
-              return;
-            }
-            const sound_path = sourceResult.source;
-            // Count the play only once the audio file exists (not for missing files)
-            trackSongPlayed(options.trigger_method);
-            
-            // Ensure E2E test mode/probe is initialized right before first playback
-            if (window.electronTest?.isE2E) {
-              createAndInstallProbe();
-            }
-
-            const { trackVolume: trackVolume2, targetVolume: targetVolume2 } = calculatePlaybackVolume(
-              document.getElementById('volume')?.value,
-              row?.volume ?? 100
-            );
-            sharedState.set('trackVolume', trackVolume2);
-            const crossfade = getCrossfadePolicy(options);
-            const shouldCrossfade2 = crossfade.enabled;
-            const crossfadeMs2 = crossfade.durationMs;
-
-            // Handle outgoing sound for crossfade
-            if (shouldCrossfade2) {
-              prepareCrossfadeTransition({
-                sharedState,
-                durationMs: crossfadeMs2,
-                cancelAnimationFrame
-              });
-            }
-
-            // Howler fires play again on every resume; the night's count goes up once per start
-            let counted = false;
-            let failureReported = false;
-            let sound = createPlaybackSound({
-              createHowl,
-              source: sound_path,
-              volume: shouldCrossfade2 ? 0 : targetVolume2,
-              muted:
-                document
-                  .getElementById('mute_button')
-                  ?.classList.contains('active') || false,
-              debugLog: getDebugLog(),
-              // Howler can repeat an error for one sound; one report per sound is enough
-              onLoadError: (error) => {
-                if (failureReported) return;
-                failureReported = true;
-                trackPlaybackFailed('load_error', { triggerMethod: options.trigger_method, error });
-              },
-              onPlayError: (error) => {
-                if (failureReported) return;
-                failureReported = true;
-                trackPlaybackFailed('play_error', { triggerMethod: options.trigger_method, error });
-              },
-              onPlay: function () {
-                // A loop restart (options.replay) is the play the operator already started
-                if (!counted && !options.replay) {
-                  counted = true;
-                  recordPlay(song_id);
-                }
-                handlePlaybackStarted({
-                  sound,
-                  howlerContext: this,
-                  crossfade: shouldCrossfade2,
-                  targetVolume: targetVolume2,
-                  durationMs: crossfadeMs2,
-                  sharedState,
-                  requestAnimationFrame,
-                  updateTimeTracker: howlerUtils.updateTimeTracker,
-                  presentPlayback: presentPlaybackStarted,
-                  presentation: { songId: song_id, row, source: sound_path, sharedState },
-                  ensureAudioProbe: window.electronTest?.isE2E && !window.electronTest?.audioProbe
-                    ? createAndInstallProbe
-                    : null
-                });
-              },
-              onEnd: function () {
-                handlePlaybackCompleted({
-                  sound, songId: song_id, sharedState,
-                  onSongEnded: song_ended,
-                  replaySong: playSongFromId,
-                  autoplayNext: autoplay_next
-                });
-              },
-            });
-            
-            sharedState.set('sound', sound);
-            const trackBounds = getTrackBounds(row);
-            sharedState.set('trackStartTime', trackBounds.startTime);
-            sharedState.set('trackEndTime', trackBounds.endTime);
-            sharedState.set('crossfadeTriggered', false);
-
-            // Start playback with audio context resume and validation
-            ensureAudioContextAndPlay(sound, song_id).then(playResult => {
-              if (playResult === undefined) {
-                getDebugLog()?.error('Playback failed to start', {
-                  module: 'audio-manager',
-                  function: 'playSongWithFilename',
-                  song_id: song_id,
-                  soundState: sound.state()
-                });
-              } else if (row?.start_time != null && row.start_time > 0) {
-                sound.seek(row.start_time);
-              }
-            }).catch(error => {
-              getDebugLog()?.error('Error during playback start', {
-                module: 'audio-manager',
-                function: 'playSongWithFilename',
-                song_id: song_id,
-                error: error.message
-              });
-            });
-
-            try {
-              if (window.electronTest?.isE2E && window.Howler?.usingWebAudio && window.Howler?.ctx?.state === 'suspended') {
-                window.Howler.ctx.resume().catch(() => {}); // Intentional: resume may reject if context is already closed
-              }
-            } catch (_) { /* best-effort AudioContext resume in E2E */ }
-            // Ensure probe exists in E2E once WebAudio context is available
-            if (window.electronTest?.isE2E && !window.electronTest?.audioProbe) {
-              createAndInstallProbe();
-            }
-            
-          })
-          .catch((error) => {
-            getDebugLog()?.warn('Path join error', {
-              module: 'audio-manager',
-              function: 'playSongWithFilename',
-              error: error.message,
-              musicDirectory: musicDirectory,
-              filename: filename,
-            });
-          });
-      } else {
-        getDebugLog()?.warn('Could not get music directory from store', {
-          module: 'audio-manager',
-          function: 'playSongWithFilename',
-          musicDirectory: musicDirectory,
-        });
-      }
-    })
-    .catch((error) => {
-      getDebugLog()?.warn('Store get API error', {
+  // Start playback with audio context resume and validation
+  ensureAudioContextAndPlay(sound, song_id).then(playResult => {
+    if (playResult === undefined) {
+      getDebugLog()?.error('Playback failed to start', {
         module: 'audio-manager',
-        function: 'playSongWithFilename',
-        error: error.message,
+        function: 'startResolvedPlayback',
+        song_id: song_id,
+        soundState: sound.state()
       });
+    } else if (row?.start_time != null && row.start_time > 0) {
+      sound.seek(row.start_time);
+    }
+  }).catch(error => {
+    getDebugLog()?.error('Error during playback start', {
+      module: 'audio-manager',
+      function: 'startResolvedPlayback',
+      song_id: song_id,
+      error: error.message
     });
+  });
+
+  try {
+    if (window.electronTest?.isE2E && window.Howler?.usingWebAudio && window.Howler?.ctx?.state === 'suspended') {
+      window.Howler.ctx.resume().catch(() => {}); // Intentional: resume may reject if context is already closed
+    }
+  } catch (_) { /* best-effort AudioContext resume in E2E */ }
+  // Ensure probe exists in E2E once WebAudio context is available
+  if (window.electronTest?.isE2E && !window.electronTest?.audioProbe) {
+    createAndInstallProbe();
+  }
 }
 
 /**
@@ -431,13 +381,6 @@ function playSongWithFilename(filename, row, song_id, options = {}) {
  * @param {boolean} options.replay - a loop restart, not counted as another play
  */
 async function playSongFromId(song_id, options = {}) {
-  getDebugLog()?.info('Playing song from ID', {
-    module: 'audio-manager',
-    function: 'playSongFromId',
-    song_id: song_id,
-    crossfade: options.crossfade || false
-  });
-
   if (!song_id) {
     getDebugLog()?.error('No song_id provided', {
       module: 'audio-manager',
@@ -451,26 +394,27 @@ async function playSongFromId(song_id, options = {}) {
   // reattaches it to a holding tank that a later show swap loaded
   sharedState.set('nowPlayingSource', sharedState.get('showGeneration') ?? 0);
 
-  // Cache crossfade preference for the time tracker to use synchronously
-  if (!options.crossfade) {
-    try {
-      const cfResult = await getPreference('crossfade_seconds', window.secureElectronAPI);
-      sharedState.set('crossfadeSeconds', parseCrossfadePreference(cfResult));
-    } catch (_e) {
-      sharedState.set('crossfadeSeconds', 0);
-    }
-  }
-
+  const isCurrent = beginPlaybackRequest();
+  const pending = Promise.all([
+    loadSongForPlayback(song_id, secureDatabase),
+    options.crossfade ? null : getPreference('crossfade_seconds', window.secureElectronAPI).catch(() => null)
+  ]);
+  // Release the previous cue while the main process prepares its replacement.
   prepareForPlaybackReplacement({ sharedState, crossfade: options.crossfade });
-
-  const song = await loadSongForPlayback(song_id, secureDatabase);
+  const [song, preference] = await pending;
+  if (!isCurrent()) return;
+  if (!options.crossfade) sharedState.set('crossfadeSeconds', parseCrossfadePreference(preference));
   if (!song.success) {
     getDebugLog()?.error('Could not load song for playback', {
       module: 'audio-manager', function: 'playSongFromId', song_id, error: song.error
     });
     return;
   }
-  playSongWithFilename(song.filename, song.row, song_id, options);
+  try {
+    startResolvedPlayback(song.sourceResult, song.filename, song.row, song_id, options);
+  } catch (error) {
+    getDebugLog()?.error('Could not start playback', { module: 'audio-manager', function: 'playSongFromId', error: error.message });
+  }
 }
 
 /**

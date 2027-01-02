@@ -2,10 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const trackEvent = vi.fn();
 const loadSongForPlayback = vi.fn();
-const resolveAudioSource = vi.fn();
 
 vi.mock('../../../src/renderer/modules/audio/playback-song-loader.js', () => ({ loadSongForPlayback }));
-vi.mock('../../../src/renderer/modules/audio/audio-source-resolver.js', () => ({ resolveAudioSource }));
 vi.mock('../../../src/renderer/modules/audio/playback-error-presenter.js', () => ({ showMissingAudioFile: vi.fn() }));
 // Stop playback right after the play is counted; sound creation is covered elsewhere
 vi.mock('../../../src/renderer/modules/audio/playback-policy.js', () => ({
@@ -32,12 +30,10 @@ describe('playSongFromId song_played tracking', () => {
   beforeEach(() => {
     trackEvent.mockClear();
     loadSongForPlayback.mockReset();
-    resolveAudioSource.mockReset();
   });
 
   it('tracks the trigger method once the audio file resolves', async () => {
-    loadSongForPlayback.mockResolvedValue({ success: true, filename: 'a.mp3', row: {} });
-    resolveAudioSource.mockResolvedValue({ success: true, source: 'file:///music/a.mp3' });
+    loadSongForPlayback.mockResolvedValue({ success: true, filename: 'a.mp3', row: {}, sourceResult: { success: true, source: ['/music/a.mp3'] } });
 
     await manager.playSongFromId('7', { trigger_method: 'hotkey' });
 
@@ -45,21 +41,18 @@ describe('playSongFromId song_played tracking', () => {
   });
 
   it('reports a missing audio file as a failed play, not as a play', async () => {
-    loadSongForPlayback.mockResolvedValue({ success: true, filename: 'gone.mp3', row: { title: 'Gone' } });
-    resolveAudioSource.mockResolvedValue({ success: false, reason: 'missing', error: 'ENOENT' });
+    loadSongForPlayback.mockResolvedValue({ success: true, filename: 'gone.mp3', row: { title: 'Gone' }, sourceResult: { success: false, reason: 'missing' } });
 
     await manager.playSongFromId('7', { trigger_method: 'hotkey' });
     await new Promise((resolve) => setTimeout(resolve, 20));
 
-    expect(resolveAudioSource).toHaveBeenCalled();
     expect(trackEvent.mock.calls).toEqual([
       ['song_play_failed', { reason: 'missing_file', trigger_method: 'hotkey' }],
     ]);
   });
 
   it('reports a file path that could not be resolved as a failed play', async () => {
-    loadSongForPlayback.mockResolvedValue({ success: true, filename: '../outside.mp3', row: { title: 'Outside' } });
-    resolveAudioSource.mockResolvedValue({ success: false, reason: 'path', error: 'outside the music folder' });
+    loadSongForPlayback.mockResolvedValue({ success: true, filename: '../outside.mp3', row: { title: 'Outside' }, sourceResult: { success: false, reason: 'path' } });
 
     await manager.playSongFromId('7', { trigger_method: 'search_result' });
     await new Promise((resolve) => setTimeout(resolve, 20));

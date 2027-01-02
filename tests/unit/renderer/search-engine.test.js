@@ -25,6 +25,10 @@ function node(tag = 'div') {
 }
 
 const tbody = node('tbody');
+tbody.replaceChildren = (...children) => {
+  tbody.children = [];
+  children.forEach(child => tbody.appendChild(child));
+};
 const thead = node('thead');
 const omni = node('input');
 const category = node('select');
@@ -53,6 +57,8 @@ const sharedState = (await import('../../../src/renderer/modules/shared-state.js
 const appendPlayedPill = vi.fn();
 vi.mock('../../../src/renderer/modules/shows/played-pills.js', () => ({ appendPlayedPill }));
 const searchEngine = await import('../../../src/renderer/modules/search/search-engine.js');
+
+const { performLiveSearch, clearSearchResults } = await import('../../../src/renderer/modules/search/index.js');
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -127,6 +133,50 @@ describe('search engine orchestration', () => {
 
     expect(tbody.children.some((child) => child.songid === '2')).toBe(true);
     expect(tbody.children.some((child) => child.songid === '1')).toBe(false);
+  });
+
+  it('ignores a late live response after a submitted search', async () => {
+    const pending = Promise.withResolvers();
+    searchSongs.mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce({ success: true, data: [{ id: 2 }] });
+    const live = performLiveSearch('old');
+    omni.value = 'new';
+    searchEngine.searchData();
+    await flush();
+    pending.resolve({ success: true, data: [{ id: 1 }] });
+    await live;
+    expect(tbody.children.map(row => row.songid)).toEqual(['2']);
+    expect(recordSearch).toHaveBeenCalledOnce();
+    expect(recordSearch).toHaveBeenCalledWith(expect.objectContaining({ source: 'submit' }));
+  });
+
+  it('invalidates an in-flight search as soon as typing resumes and cancels the timer on clear', async () => {
+    vi.useFakeTimers();
+    try {
+      searchSongs.mockResolvedValueOnce({ success: true, data: [{ id: 1 }] });
+      const live = performLiveSearch('old');
+      omni.value = 'new';
+      searchEngine.triggerLiveSearch();
+      await live;
+      expect(tbody.children).toHaveLength(0);
+      clearSearchResults();
+      await vi.advanceTimersByTimeAsync(300);
+      expect(searchSongs).toHaveBeenCalledOnce();
+      expect(recordSearch).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the table empty when cleared during a submitted search', async () => {
+    omni.value = 'old';
+    searchSongs.mockResolvedValueOnce({ success: true, data: [{ id: 1 }] });
+    searchEngine.searchData();
+    clearSearchResults();
+    await flush();
+    expect(tbody.children).toHaveLength(0);
+    expect(thead.style.display).toBe('none');
+    expect(recordSearch).not.toHaveBeenCalled();
   });
 
   it('removes the loading state after a rejected database call', async () => {

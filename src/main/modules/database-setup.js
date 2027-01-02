@@ -224,6 +224,7 @@ function setupDatabaseIndexes(db) {
       CREATE INDEX IF NOT EXISTS 'idx_index' ON mrvoice(artist);
       CREATE INDEX IF NOT EXISTS 'idx_info' ON mrvoice(info);
       CREATE INDEX IF NOT EXISTS 'idx_category' ON mrvoice(category);
+      CREATE INDEX IF NOT EXISTS idx_song_browse ON mrvoice(category, info, title, artist);
     `);
 
     debugLog?.info('Database indexes setup completed', { module: 'database-setup', function: 'setupDatabaseIndexes' });

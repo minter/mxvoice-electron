@@ -20,20 +20,11 @@ import { getHotkeyElementFromActiveTab } from './hotkey-ui.js';
  * @param {Object} options - Options object containing dependencies
  */
 function playSongFromHotkey(hotkey, _options = {}) {
-  window.debugLog?.info("Getting song ID from hotkey " + hotkey + " in active tab", { module: 'hotkey-operations', function: 'playSongFromHotkey' });
-  
   // Get hotkey element from active tab only
   const hotkeyElement = getHotkeyElementFromActiveTab(hotkey);
   const song_id = hotkeyElement?.getAttribute('songid');
   
-  window.debugLog?.info(`Found song ID ${song_id} from active tab`, { 
-    module: 'hotkey-operations', 
-    function: 'playSongFromHotkey',
-    activeTabElement: !!hotkeyElement
-  });
-  
   if (song_id) {
-    window.debugLog?.info(`Preparing to play song ${song_id} from active tab`, { module: 'hotkey-operations', function: 'playSongFromHotkey' });
     // Unhighlight any selected tracks in holding tank or playlist
     document.querySelector('.now_playing')?.classList.remove('now_playing');
     document.getElementById('selected_row')?.removeAttribute('id');

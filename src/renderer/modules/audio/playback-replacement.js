@@ -1,3 +1,15 @@
+// A slow lookup must never start after a later cue or an explicit stop.
+let generation = 0;
+
+export function cancelPendingPlayback() {
+  generation++;
+}
+
+export function beginPlaybackRequest() {
+  const current = ++generation;
+  return () => current === generation;
+}
+
 function releaseSound(sharedState, key) {
   const sound = sharedState.get(key);
   if (!sound) return false;

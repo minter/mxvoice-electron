@@ -48,6 +48,7 @@ async function invokeSecureAPI(namespace, method, args = []) {
 export const secureDatabase = {
   getCategories: () => invokeDatabase('getCategories', [], 'Get categories'),
   addSong: (songData) => invokeDatabase('addSong', [songData], 'Add song'),
+  getPlaybackSong: (songId) => invokeDatabase('getPlaybackSong', [songId], 'Get playback song'),
   getSongById: (songId) => invokeDatabase('getSongById', [songId], 'Get song by ID'),
   getSongsByIds: (ids) => invokeDatabase('getSongsByIds', [ids], 'Get songs by IDs'),
   searchSongs: (searchParams) => invokeDatabase('searchSongs', [searchParams], 'Search songs'),

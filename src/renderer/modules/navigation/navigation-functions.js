@@ -1,3 +1,4 @@
+import { moveResultSelection } from '../search/virtual-results.js';
 /**
  * Navigation Functions
  * 
@@ -55,6 +56,7 @@ export function sendToHoldingTank() {
 export function selectNext() {
   const current = document.getElementById('selected_row');
   if (!current) return;
+  if (moveResultSelection(current, 1)) return;
   current.removeAttribute('id');
   const next = current.nextElementSibling;
   if (next) next.id = 'selected_row';
@@ -66,6 +68,7 @@ export function selectNext() {
 export function selectPrev() {
   const current = document.getElementById('selected_row');
   if (!current) return;
+  if (moveResultSelection(current, -1)) return;
   current.removeAttribute('id');
   const prev = current.previousElementSibling;
   if (prev) prev.id = 'selected_row';

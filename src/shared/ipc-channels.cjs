@@ -44,6 +44,7 @@ const IPC = deepFreeze({
   DATABASE: {
     GET_CATEGORIES: 'get-categories',
     ADD_SONG: 'add-song',
+    GET_PLAYBACK_SONG: 'get-playback-song',
     GET_SONG_BY_ID: 'get-song-by-id',
     DELETE_SONG: 'delete-song',
     DELETE_SELECTED_SONG: 'delete-selected-song',

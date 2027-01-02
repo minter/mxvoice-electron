@@ -24,7 +24,7 @@ describe('database setup contracts', () => {
       .toEqual([{ title: 'Test', description: 'Uncategorized' }]);
   });
 
-  it('creates all six indexes and handles partially migrated libraries', () => {
+  it('creates the browse index in search order and handles partially migrated libraries', () => {
     db.exec('ALTER TABLE mrvoice ADD COLUMN volume INTEGER DEFAULT 100');
     for (let i = 0; i < 2; i++) {
       database.setupDatabaseIndexes(db);
@@ -32,8 +32,10 @@ describe('database setup contracts', () => {
     }
     expect(db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL ORDER BY name")
       .all().map(row => row.name)).toEqual([
-      'category_code_index', 'category_description_index', 'idx_category', 'idx_index', 'idx_info', 'idx_title'
+      'category_code_index', 'category_description_index', 'idx_category', 'idx_index', 'idx_info', 'idx_song_browse', 'idx_title'
     ]);
+    expect(db.prepare("PRAGMA index_info('idx_song_browse')").all().map(row => row.name))
+      .toEqual(['category', 'info', 'title', 'artist']);
     db.exec('INSERT INTO mrvoice DEFAULT VALUES');
     expect(db.prepare('SELECT volume, start_time, end_time FROM mrvoice').get())
       .toEqual({ volume: 100, start_time: null, end_time: null });

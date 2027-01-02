@@ -1,3 +1,4 @@
+import { disposeResults } from '../search/virtual-results.js';
 import { safeShowModal, safeHideModal } from '../ui/bootstrap-helpers.js';
 
 /**
@@ -348,6 +349,7 @@ export async function saveBulkUpload(event) {
     // Note: showBulkAddFromFiles already handles routing for dropped files.
     // This block is a fallback/safety.
     const tbody = document.querySelector('#search_results tbody');
+    disposeResults();
     if (tbody) tbody.querySelectorAll('tr').forEach(tr => tr.remove());
     const thead = document.querySelector('#search_results thead');
     if (thead) thead.style.display = '';
@@ -411,6 +413,7 @@ export async function saveBulkUpload(event) {
 
   // Above threshold: Proceed with simple bulk add (one category for all)
   const tbody = document.querySelector('#search_results tbody');
+  disposeResults();
   if (tbody) tbody.querySelectorAll('tr').forEach(tr => tr.remove());
   const thead = document.querySelector('#search_results thead');
   if (thead) thead.style.display = '';

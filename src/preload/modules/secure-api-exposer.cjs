@@ -104,6 +104,7 @@ const secureElectronAPI = {
   database: {
     getCategories: () => ipcRenderer.invoke(IPC.DATABASE.GET_CATEGORIES),
     addSong: (songData) => ipcRenderer.invoke(IPC.DATABASE.ADD_SONG, songData),
+    getPlaybackSong: (songId) => ipcRenderer.invoke(IPC.DATABASE.GET_PLAYBACK_SONG, songId),
     getSongById: (songId) => ipcRenderer.invoke(IPC.DATABASE.GET_SONG_BY_ID, songId),
     deleteSong: (songId) => ipcRenderer.invoke(IPC.DATABASE.DELETE_SONG, songId),
     updateSong: (songData) => ipcRenderer.invoke(IPC.DATABASE.UPDATE_SONG, songData),
