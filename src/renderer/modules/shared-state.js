@@ -9,7 +9,6 @@
 const VALID_KEYS = new Set([
   // Audio state
   'sound',
-  'globalAnimation',
   'wavesurfer',
   'createWaveSurfer',
   'autoplay',
@@ -38,7 +37,6 @@ class SharedState {
     this.state = {
       // Audio state
       sound: null,
-      globalAnimation: null,
       wavesurfer: null,
       autoplay: false,
       loop: false,
@@ -144,7 +142,6 @@ class SharedState {
   reset() {
     this.state = {
       sound: null,
-      globalAnimation: null,
       wavesurfer: null,
       autoplay: false,
       loop: false,

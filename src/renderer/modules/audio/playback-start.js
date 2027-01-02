@@ -1,13 +1,11 @@
 import { startCrossfadeIn } from './crossfade-transition.js';
+import { schedulePlaybackTick } from './playback-timer.js';
 
 function handlePlaybackStarted({
   sound,
-  howlerContext,
   crossfade,
   targetVolume,
   durationMs,
-  sharedState,
-  requestAnimationFrame,
   updateTimeTracker,
   presentPlayback,
   presentation,
@@ -16,10 +14,7 @@ function handlePlaybackStarted({
   if (crossfade && durationMs > 0) {
     startCrossfadeIn({ sound, targetVolume, durationMs });
   }
-  sharedState.set(
-    'globalAnimation',
-    requestAnimationFrame(updateTimeTracker.bind(howlerContext))
-  );
+  schedulePlaybackTick(updateTimeTracker, 0);
   presentPlayback(presentation);
   ensureAudioProbe?.();
 }

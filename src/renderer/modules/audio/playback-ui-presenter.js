@@ -1,26 +1,4 @@
-function updateWaveform({ source, row, sharedState }) {
-  let wavesurfer = sharedState.get('wavesurfer');
-  if (!wavesurfer && sharedState.get('createWaveSurfer')) {
-    wavesurfer = sharedState.get('createWaveSurfer')();
-  }
-  if (!wavesurfer) return false;
-
-  wavesurfer.load(source);
-  const regions = sharedState.get('wavesurferRegions');
-  if (regions && (row?.start_time > 0 || row?.end_time != null)) {
-    wavesurfer.once('ready', () => {
-      regions.clearRegions();
-      regions.addRegion({
-        start: row?.start_time ?? 0,
-        end: row?.end_time ?? wavesurfer.getDuration(),
-        color: 'rgba(0, 123, 255, 0.2)',
-        drag: false,
-        resize: false
-      });
-    });
-  }
-  return true;
-}
+import { setWaveformTrack } from './waveform.js';
 
 function showActivePlayback({ songId, row, documentTarget = document }) {
   const title = row?.title || '';
@@ -46,9 +24,9 @@ function showActivePlayback({ songId, row, documentTarget = document }) {
   documentTarget.getElementById('stop_button')?.removeAttribute('disabled');
 }
 
-function presentPlaybackStarted({ songId, row, source, sharedState, documentTarget = document }) {
-  updateWaveform({ source, row, sharedState });
+function presentPlaybackStarted({ songId, row, source, documentTarget = document }) {
+  setWaveformTrack({ source, row });
   showActivePlayback({ songId, row, documentTarget });
 }
 
-export { presentPlaybackStarted, showActivePlayback, updateWaveform };
+export { presentPlaybackStarted, showActivePlayback };

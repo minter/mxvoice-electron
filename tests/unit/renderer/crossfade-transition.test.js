@@ -3,6 +3,7 @@ import {
   prepareCrossfadeTransition,
   startCrossfadeIn
 } from '../../../src/renderer/modules/audio/crossfade-transition.js';
+import { schedulePlaybackTick } from '../../../src/renderer/modules/audio/playback-timer.js';
 
 function createState(values) {
   const state = new Map(Object.entries(values));
@@ -20,12 +21,16 @@ describe('crossfade transition', () => {
       volume: () => 0.8,
       unload: vi.fn()
     };
-    const sharedState = createState({ sound, globalAnimation: 12 });
-    const cancelAnimationFrame = vi.fn();
+    const sharedState = createState({ sound });
+    const tick = vi.fn();
+    vi.useFakeTimers();
+    schedulePlaybackTick(tick);
 
-    prepareCrossfadeTransition({ sharedState, durationMs: 2000, cancelAnimationFrame });
+    prepareCrossfadeTransition({ sharedState, durationMs: 2000 });
     expect(sound.fade).toHaveBeenCalledWith(0.8, 0, 2000);
-    expect(cancelAnimationFrame).toHaveBeenCalledWith(12);
+    vi.runAllTimers();
+    vi.useRealTimers();
+    expect(tick).not.toHaveBeenCalled();
     fadeHandler();
     expect(sound.unload).toHaveBeenCalledOnce();
     expect(sharedState.get('outgoingSound')).toBeNull();
@@ -34,7 +39,7 @@ describe('crossfade transition', () => {
   it('unloads an inactive outgoing sound immediately', () => {
     const sound = { playing: () => false, unload: vi.fn() };
     prepareCrossfadeTransition({
-      sharedState: createState({ sound }), durationMs: 1000, cancelAnimationFrame: vi.fn()
+      sharedState: createState({ sound }), durationMs: 1000
     });
     expect(sound.unload).toHaveBeenCalledOnce();
   });

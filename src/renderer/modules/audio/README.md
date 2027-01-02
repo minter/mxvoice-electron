@@ -8,6 +8,8 @@ audio/
 ├── audio-manager.js     # Playback pipeline: DB → path → Howl → UI updates
 ├── audio-controller.js  # Controls: stop, pause, loop, UI resets
 ├── audio-utils.js       # Utilities for time/progress tracking
+├── playback-timer.js    # Timer behind progress, trim points and early crossfade
+├── waveform.js          # Loads the waveform only while it is showing
 ├── audio-probe.js       # Test mode audio analysis (E2E only)
 ├── index.js             # Module entry; exports singleton + named bindings
 └── README.md
@@ -86,7 +88,6 @@ Managed via `sharedState`:
 - `autoplay`: whether autoplay is enabled
 - `loop`: loop mode
 - `holdingTankMode`: 'storage' or 'playlist'
-- `globalAnimation`: requestAnimationFrame handle for progress updates
 - `wavesurfer`: optional waveform instance
 - `trackStartTime`: current track's start trim point (or null)
 - `trackEndTime`: current track's end trim point (or null)
@@ -102,7 +103,7 @@ Managed via `sharedState`:
 
 - Music directory caching: The music directory path is cached on initialization and updated whenever preferences change, eliminating repeated IPC calls during playback
 - On‑demand file loading and cleanup of Howler instances
-- Progress tracking runs only while playing; animation handles are cleared
+- Progress tracking runs only while playing; the playback timer is stopped
 - Expensive operations gated behind preferences when applicable
 - Audio context pre-warming on Windows to prevent suspension delays
 

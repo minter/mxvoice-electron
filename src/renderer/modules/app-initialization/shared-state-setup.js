@@ -25,7 +25,6 @@ export class SharedStateSetup {
       
       // Initialize shared state with default values
       this.sharedStateInstance.set('sound', null);
-      this.sharedStateInstance.set('globalAnimation', null);
       
       // Don't create WaveSurfer immediately since the element is hidden
       // It will be created when the waveform is first shown

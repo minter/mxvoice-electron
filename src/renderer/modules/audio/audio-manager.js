@@ -272,8 +272,7 @@ function startResolvedPlayback(sourceResult, filename, row, song_id, options) {
   if (shouldCrossfade2) {
     prepareCrossfadeTransition({
       sharedState,
-      durationMs: crossfadeMs2,
-      cancelAnimationFrame
+      durationMs: crossfadeMs2
     });
   }
 
@@ -308,15 +307,12 @@ function startResolvedPlayback(sourceResult, filename, row, song_id, options) {
       }
       handlePlaybackStarted({
         sound,
-        howlerContext: this,
         crossfade: shouldCrossfade2,
         targetVolume: targetVolume2,
         durationMs: crossfadeMs2,
-        sharedState,
-        requestAnimationFrame,
         updateTimeTracker: howlerUtils.updateTimeTracker,
         presentPlayback: presentPlaybackStarted,
-        presentation: { songId: song_id, row, source: sound_path, sharedState },
+        presentation: { songId: song_id, row, source: sound_path },
         ensureAudioProbe: window.electronTest?.isE2E && !window.electronTest?.audioProbe
           ? createAndInstallProbe
           : null

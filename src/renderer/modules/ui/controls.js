@@ -10,7 +10,7 @@
 import { stepSongFontSize } from './song-font-size.js';
 import Dom from '../dom-utils/index.js';
 import { animateCSS, scaleScrollable } from '../utils/index.js';
-import sharedState from '../shared-state.js';
+import { loadWaveform, releaseWaveform } from '../audio/waveform.js';
 
 // Import debug logger
 let debugLog = null;
@@ -52,13 +52,14 @@ function initializeControls(options = {}) {
       window.secureElectronAPI?.analytics?.trackEvent?.('waveform_viewed');
       animateCSS('#waveform', 'fadeInUp').then(completed => {
         if (!completed) return;
-        // Create WaveSurfer when waveform becomes visible
-        sharedState.get('createWaveSurfer')?.();
+        loadWaveform();
       });
     } else {
       Dom.removeClass('#waveform_button', 'active');
       animateCSS('#waveform', 'fadeOutDown').then(completed => {
-        if (completed) Dom.addClass('#waveform', 'hidden');
+        if (!completed) return;
+        Dom.addClass('#waveform', 'hidden');
+        releaseWaveform();
       });
     }
   }
