@@ -1,3 +1,4 @@
+import { disposeResults } from './virtual-results.js';
 /**
  * Live Search Module
  * 
@@ -38,6 +39,7 @@ function performLiveSearch(searchTerm) {
 
   const searchId = invalidateSearch();
   const tbody = document.querySelector('#search_results tbody');
+  disposeResults();
   tbody?.replaceChildren();
   const thead = document.querySelector('#search_results thead');
   if (thead) thead.style.display = '';

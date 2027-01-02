@@ -1,3 +1,4 @@
+import { disposeResults } from '../search/virtual-results.js';
 import { safeShowModal, safeHideModal } from '../ui/bootstrap-helpers.js';
 import { secureFileSystem, secureDatabase, securePath, secureStore } from '../adapters/secure-adapter.js';
 import { populateCategorySelect, getCategoryDescription } from '../categories/category-data.js';
@@ -290,6 +291,7 @@ export async function saveMultiSongImport() {
     let successCount = 0;
     // Clear current search results to show new imports
     const tbody = document.querySelector('#search_results tbody');
+    disposeResults();
     if (tbody) tbody.querySelectorAll('tr').forEach(tr => tr.remove());
     const thead = document.querySelector('#search_results thead');
     if (thead) thead.style.display = '';

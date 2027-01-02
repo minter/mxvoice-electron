@@ -141,11 +141,12 @@ The module includes comprehensive error handling:
 ## Performance Considerations
 
 - Live search is debounced to 300ms
-- All matching rows are rendered. New searches and resets invalidate older responses before rendering or recording analytics.
+- All matches stay available in the renderer. New searches and resets invalidate older responses before rendering or recording analytics.
 - Database queries are optimized with prepared statements
 - UI updates are batched where possible
 - Rendering uses safe DOM creation (no HTML string concatenation). Rows are created with `document.createElement`, text is set via `textContent` (the category in a `.category-tag` span, the title in a `.song-title-text` span with the full title as its tooltip, the time through `formatDuration`), and drag handlers are attached with `addEventListener('dragstart', songDrag)`.
-- Result rows are appended using `DocumentFragment` to minimize layout thrash and improve rendering performance.
+- Up to 100 songs render in one `DocumentFragment`. Larger results use `virtual-results.js` to mount a buffered window, measure wrapped rows and reserve the rest of the height with CSS. The table's `aria-rowcount` includes its heading.
+- An offscreen selected song stays mounted and hidden for existing song actions. Tab and arrow keys navigate by result index. Call `disposeResults()` before another feature takes over the table.
 
 ## Security Notes
 

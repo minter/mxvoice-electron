@@ -1,3 +1,4 @@
+import { mountResults } from './virtual-results.js';
 import sharedState from '../shared-state.js';
 import { songDrag } from '../drag-drop/drag-drop-functions.js';
 import { appendPlayedPill } from '../shows/played-pills.js';
@@ -14,8 +15,7 @@ export function getCategoryName(code, categories = getCachedCategories()) {
 export function renderResults(tbody, rows, fontSize) {
   if (!tbody) return;
   const categories = getCachedCategories();
-  const fragment = document.createDocumentFragment();
-  rows.forEach((row) => {
+  mountResults(tbody, rows, (row) => {
     const categoryName = getCategoryName(row.category, categories);
     const tr = document.createElement('tr');
     tr.className = 'song unselectable context-menu';
@@ -60,7 +60,6 @@ export function renderResults(tbody, rows, fontSize) {
     tdTime.textContent = formatDuration(row.time || '');
     tr.appendChild(tdTime);
 
-    fragment.appendChild(tr);
+    return tr;
   });
-  tbody.replaceChildren(fragment);
 }

@@ -1,3 +1,4 @@
+import { disposeResults } from './virtual-results.js';
 /**
  * Search Module Index
  * 
@@ -81,6 +82,7 @@ class SearchModule {
     const tbody = document.querySelector('#search_results tbody');
     const thead = document.querySelector('#search_results thead');
     invalidateSearch();
+    disposeResults();
     tbody?.replaceChildren();
     if (thead) thead.style.display = 'none';
   }

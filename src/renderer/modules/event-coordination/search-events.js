@@ -1,3 +1,4 @@
+import { disposeResults, firstResult } from '../search/virtual-results.js';
 /**
  * Search Events Module
  * 
@@ -321,7 +322,7 @@ export default class SearchEvents {
             event.stopPropagation();
             return false;
           }
-          const firstRow = document.querySelector('#search_results tbody tr');
+          const firstRow = firstResult();
           if (firstRow) {
             document.getElementById('selected_row')?.removeAttribute('id');
             firstRow.id = 'selected_row';
@@ -357,6 +358,7 @@ export default class SearchEvents {
         form?.reset();
         document.getElementById('omni_search')?.focus();
         const tbody = document.querySelector('#search_results tbody');
+        disposeResults();
         tbody?.replaceChildren();
         const thead = document.querySelector('#search_results thead');
         if (thead) thead.style.display = 'none';

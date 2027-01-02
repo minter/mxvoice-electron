@@ -1,3 +1,4 @@
+import { disposeResults } from './virtual-results.js';
 /**
  * Search Engine Module
  * 
@@ -64,6 +65,7 @@ function searchData({ trackAnalytics = true } = {}) {
     }
   }
 
+  disposeResults();
   // Clear previous results and show loading indicator
   const thead = document.querySelector('#search_results thead');
   const tbody = document.querySelector('#search_results tbody');
@@ -161,6 +163,7 @@ function triggerLiveSearch() {
       // Clear results when no search term and no advanced filters
       const thead2 = document.querySelector('#search_results thead');
       const tbody2 = document.querySelector('#search_results tbody');
+      disposeResults();
       tbody2?.replaceChildren();
       if (thead2) thead2.style.display = 'none';
     }

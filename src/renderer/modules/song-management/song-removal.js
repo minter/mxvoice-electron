@@ -1,3 +1,4 @@
+import { removeResult } from '../search/virtual-results.js';
 /**
  * Song Removal Operations
  * 
@@ -98,6 +99,7 @@ export function deleteSong() {
             const span = li.querySelector('span.song');
             if (span) span.textContent = '';
           });
+          removeResult(songId);
           document.querySelectorAll(`#search_results tr[songid="${songId}"]`).forEach(el => el.remove());
           moduleRegistry.profileState?.saveProfileState?.();
 
