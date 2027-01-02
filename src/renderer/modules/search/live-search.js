@@ -6,12 +6,9 @@
  * advanced filtering capabilities.
  */
 
-// Import shared state
-import sharedState from '../shared-state.js';
 import { isAdvancedSearchOpen, getAdvancedSearchValues, hasSearchCriteria } from './search-form-utils.js';
-import { songDrag } from '../drag-drop/drag-drop-functions.js';
-import { appendPlayedPill } from '../shows/played-pills.js';
-import { formatDuration } from '../ui/song-label.js';
+import { getCachedCategories, getCategoryName, renderResults } from './search-results.js';
+import { invalidateSearch, isCurrentSearch } from './search-timeout.js';
 import { secureDatabase } from '../adapters/secure-adapter.js';
 import { recordSearch } from '../analytics/search-tracker.js';
 import { scaleScrollable } from '../utils/index.js';
@@ -27,95 +24,23 @@ try {
   // Debug logger not available
 }
 
-// Global variables
-let fontSize = 11;
-
-/**
- * Get cached categories from shared state
- * Returns categories from cache for fast access during live search
- * 
- * @returns {Object} - Categories object
- */
-function getCachedCategories() {
-  try {
-    // Try to get categories from shared state first
-    const categories = sharedState.get('categories');
-    if (categories && Object.keys(categories).length > 0) {
-      return categories;
-    }
-    
-    return {};
-  } catch (error) {
-    debugLog?.warn('❌ Error getting cached categories:', { 
-      module: 'live-search',
-      function: 'getCachedCategories',
-      error: error.message
-    });
-    return {};
-  }
-}
-
-/**
- * Get category name by code
- * 
- * @param {string} categoryCode - The category code
- * @returns {string} - Category name or code if not found
- */
-function getCategoryName(categoryCode) {
-  if (!categoryCode) {
-    return '';
-  }
-  
-  const categories = getCachedCategories();
-  debugLog?.info('🔍 getCategoryName called with:', { 
-    module: 'live-search',
-    function: 'getCategoryName',
-    categoryCode: categoryCode
-  });
-  debugLog?.info('🔍 Available categories:', { 
-    module: 'live-search',
-    function: 'getCategoryName',
-    categories: categories
-  });
-  
-  const categoryName = categories[categoryCode];
-  
-  if (categoryName) {
-    debugLog?.info('🔍 Found category name:', { 
-      module: 'live-search',
-      function: 'getCategoryName',
-      categoryName: categoryName
-    });
-    return categoryName;
-  }
-  
-  // If category not found, return the code itself
-  debugLog?.warn(`❌ Category not found for code: ${categoryCode}`, { 
-    module: 'live-search',
-    function: 'getCategoryName',
-    categoryCode: categoryCode
-  });
-  return categoryCode || '';
-}
-
 /**
  * Perform live search with real-time results
  * 
  * @param {string} searchTerm - The search term to search for
  */
 function performLiveSearch(searchTerm) {
-  debugLog?.info("performLiveSearch called with:", { 
+  debugLog?.info("performLiveSearch called with:", {
     module: 'live-search',
     function: 'performLiveSearch',
     searchTerm: searchTerm
   });
 
-  const tbodyClear = document.querySelector('#search_results tbody');
-  if (tbodyClear) tbodyClear.querySelectorAll('tr').forEach(tr => tr.remove());
-  const theadShow = document.querySelector('#search_results thead');
-  if (theadShow) theadShow.style.display = '';
-
+  const searchId = invalidateSearch();
   const tbody = document.querySelector('#search_results tbody');
+  tbody?.replaceChildren();
+  const thead = document.querySelector('#search_results thead');
+  if (thead) thead.style.display = '';
   const category = document.getElementById('category_select')?.value;
 
   // Build structured search parameters
@@ -136,92 +61,38 @@ function performLiveSearch(searchTerm) {
   }
 
   // Use named database operation for live search
-    return secureDatabase.searchSongs(searchParams).then(result => {
-      if (result.success) {
-        if (hasSearchCriteria(searchParams)) {
-          recordSearch({
-            signature: JSON.stringify(searchParams),
-            resultCount: result.data.length,
-            source: 'live',
-          });
-        }
-        debugLog?.info(`🔍 Live search returned ${result.data.length} results`, { 
-          module: 'live-search',
-          function: 'performLiveSearch',
-          resultCount: result.data.length
-        });
-        const fragment = document.createDocumentFragment();
-        result.data.forEach((row) => {
-          const categoryName = getCategoryName(row.category);
-          debugLog?.info(`🔍 Row category: ${row.category} -> ${categoryName}`, { 
-            module: 'live-search',
-            function: 'performLiveSearch',
-            categoryCode: row.category,
-            categoryName: categoryName
-          });
-
-          const tr = document.createElement('tr');
-          tr.className = 'song unselectable context-menu';
-          tr.draggable = true;
-          tr.style.fontSize = `${fontSize}px`;
-          tr.setAttribute('songid', String(row.id));
-          tr.addEventListener('dragstart', songDrag);
-
-          const tdCategory = document.createElement('td');
-          tdCategory.className = 'hide-1';
-          if (categoryName) {
-            const tag = document.createElement('span');
-            tag.className = 'category-tag';
-            tag.textContent = categoryName;
-            tag.title = categoryName;
-            tdCategory.appendChild(tag);
-          }
-          tr.appendChild(tdCategory);
-
-          const tdInfo = document.createElement('td');
-          tdInfo.className = 'hide-2';
-          tdInfo.textContent = row.info || '';
-          tr.appendChild(tdInfo);
-
-          const tdTitle = document.createElement('td');
-          tdTitle.className = 'song-title-cell';
-          const titleText = document.createElement('span');
-          titleText.className = 'song-title-text';
-          titleText.textContent = row.title || '';
-          titleText.title = row.title || '';
-          tdTitle.appendChild(titleText);
-          appendPlayedPill(tdTitle, row.id);
-          tr.appendChild(tdTitle);
-
-          const tdArtist = document.createElement('td');
-          tdArtist.className = 'song-artist-cell';
-          tdArtist.textContent = row.artist || '';
-          tr.appendChild(tdArtist);
-
-          const tdTime = document.createElement('td');
-          tdTime.className = 'song-time-cell';
-          tdTime.textContent = formatDuration(row.time || '');
-          tr.appendChild(tdTime);
-
-          fragment.appendChild(tr);
-        });
-        tbody?.appendChild(fragment);
-
-        scaleScrollable();
-      } else {
-        debugLog?.warn('❌ Live search failed:', { 
-          module: 'live-search',
-          function: 'performLiveSearch',
-          error: result.error
+  return secureDatabase.searchSongs(searchParams).then(result => {
+    if (!isCurrentSearch(searchId)) return;
+    if (result.success) {
+      if (hasSearchCriteria(searchParams)) {
+        recordSearch({
+          signature: JSON.stringify(searchParams),
+          resultCount: result.data.length,
+          source: 'live',
         });
       }
-    }).catch(error => {
-      debugLog?.warn('❌ Live search database error:', { 
+      debugLog?.info(`🔍 Live search returned ${result.data.length} results`, {
         module: 'live-search',
         function: 'performLiveSearch',
-        error: error.message
+        resultCount: result.data.length
       });
+      renderResults(tbody, result.data, 11);
+      scaleScrollable();
+    } else {
+      debugLog?.warn('❌ Live search failed:', {
+        module: 'live-search',
+        function: 'performLiveSearch',
+        error: result.error
+      });
+    }
+  }).catch(error => {
+    if (!isCurrentSearch(searchId)) return;
+    debugLog?.warn('❌ Live search database error:', {
+      module: 'live-search',
+      function: 'performLiveSearch',
+      error: error.message
     });
+  });
 }
 
 // Export individual functions for direct access

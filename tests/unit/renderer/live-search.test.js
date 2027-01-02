@@ -7,7 +7,12 @@ const recordSearch = vi.fn();
 vi.mock('../../../src/renderer/modules/analytics/search-tracker.js', () => ({ recordSearch }));
 
 function node(tag = 'div') { return { tag, value: '', offsetParent: null, style: {}, children: [], appendChild(c) { if (c.tag === 'fragment') this.children.push(...c.children); else this.children.push(c); }, querySelectorAll() { return []; }, setAttribute(k,v){this[k]=v;}, addEventListener: vi.fn() }; }
-const tbody = node('tbody'); const thead = node('thead'); const category = node('select'); const advanced = node();
+const tbody = node('tbody');
+tbody.replaceChildren = (...children) => {
+  tbody.children = [];
+  children.forEach(child => tbody.appendChild(child));
+};
+const thead = node('thead'); const category = node('select'); const advanced = node();
 globalThis.window = { debugLog: { info: vi.fn(), warn: vi.fn() } };
 globalThis.scaleScrollable = vi.fn();
 globalThis.document = {
@@ -41,6 +46,24 @@ describe('live search', () => {
       source: 'live',
     });
   });
+  it('reads categories once per result set and refreshes names on the next search', async () => {
+    const get = vi.spyOn(sharedState, 'get');
+    try {
+      searchSongs.mockResolvedValue({ success: true, data: [
+        { id: 1, category: 'MUS' }, { id: 2, category: 'MUS' }, { id: 3, category: 'UNK' }
+      ] });
+      await live.performLiveSearch('so');
+      expect(get.mock.calls.filter(([key]) => key === 'categories')).toHaveLength(1);
+      expect(tbody.children[2].children[0].children[0].textContent).toBe('UNK');
+      sharedState.set('categories', { MUS: 'Renamed' });
+      await live.performLiveSearch('so');
+      expect(tbody.children).toHaveLength(3);
+      expect(tbody.children[0].children[0].children[0].textContent).toBe('Renamed');
+    } finally {
+      get.mockRestore();
+    }
+  });
+
   it('does not record a failed search', async () => {
     searchSongs.mockResolvedValueOnce({ success: false, error: 'bad query' });
     await live.performLiveSearch('so');

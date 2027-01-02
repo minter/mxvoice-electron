@@ -6,7 +6,7 @@
  */
 
 import { isAdvancedSearchOpen } from '../search/search-form-utils.js';
-import { clearSearchTimeout } from '../search/search-timeout.js';
+import { clearSearchTimeout, invalidateSearch } from '../search/search-timeout.js';
 import { EscapeStopGesture } from '../keyboard-manager/escape-stop-gesture.js';
 
 export default class SearchEvents {
@@ -252,25 +252,6 @@ export default class SearchEvents {
       }
     };
 
-    // Category select change for live search
-    const categoryLiveSearchHandler = (_event) => {
-      try {
-        const searchTerm = (document.getElementById('omni_search')?.value || '').trim();
-        this.debugLog?.debug('Category select changed, search term', searchTerm);
-        
-        if (searchTerm.length >= 2) {
-          if (this.moduleRegistry.search?.triggerLiveSearch) {
-            this.moduleRegistry.search.triggerLiveSearch();
-            this.debugLog?.info('triggerLiveSearch called successfully from category change');
-          } else {
-            this.debugLog?.warn('triggerLiveSearch function not available');
-          }
-        }
-      } catch (error) {
-        this.debugLog?.error('Error in category live search handler:', error);
-      }
-    };
-
     // Advanced search fields live search
     const advancedLiveSearchHandler = (_event) => {
       try {
@@ -300,21 +281,15 @@ export default class SearchEvents {
       }
     };
     const omni = document.getElementById('omni_search');
-    const cat = document.getElementById('category_select');
     const title = document.getElementById('title-search');
     const artist = document.getElementById('artist-search');
     const info = document.getElementById('info-search');
-    const date = document.getElementById('date-search');
     omni?.addEventListener('input', omniSearchInputHandler);
-    cat?.addEventListener('change', categoryLiveSearchHandler);
-    [title, artist, info, date].forEach(el => el?.addEventListener('input', advancedLiveSearchHandler));
-    date?.addEventListener('change', advancedLiveSearchHandler);
+    [title, artist, info].forEach(el => el?.addEventListener('input', advancedLiveSearchHandler));
     this.searchHandlers.set('omniSearchInput', { element: '#omni_search', el: omni, event: 'input', handler: omniSearchInputHandler });
-    this.searchHandlers.set('categoryLiveSearch', { element: '#category_select', el: cat, event: 'change', handler: categoryLiveSearchHandler });
     this.searchHandlers.set('advancedLiveSearch:title', { element: '#title-search', el: title, event: 'input', handler: advancedLiveSearchHandler });
     this.searchHandlers.set('advancedLiveSearch:artist', { element: '#artist-search', el: artist, event: 'input', handler: advancedLiveSearchHandler });
     this.searchHandlers.set('advancedLiveSearch:info', { element: '#info-search', el: info, event: 'input', handler: advancedLiveSearchHandler });
-    this.searchHandlers.set('advancedLiveSearch:date', { element: '#date-search', el: date, event: 'change', handler: advancedLiveSearchHandler });
     
     this.debugLog?.debug('Live search events attached');
   }
@@ -375,14 +350,14 @@ export default class SearchEvents {
       try {
         this.debugLog?.debug('Reset button clicked');
         
-        // Clear any pending live search
-        clearSearchTimeout();
+        // Discard pending and in-flight searches.
+        invalidateSearch();
         
         const form = document.getElementById('search_form');
         form?.reset();
         document.getElementById('omni_search')?.focus();
         const tbody = document.querySelector('#search_results tbody');
-        tbody?.querySelectorAll('tr').forEach(tr => tr.remove());
+        tbody?.replaceChildren();
         const thead = document.querySelector('#search_results thead');
         if (thead) thead.style.display = 'none';
         

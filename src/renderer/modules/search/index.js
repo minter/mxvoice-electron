@@ -5,7 +5,7 @@
  * in the MxVoice Electron application.
  */
 
-// Import search sub-modules
+import { invalidateSearch } from './search-timeout.js';
 import * as searchEngine from './search-engine.js';
 import * as liveSearch from './live-search.js';
 import { isAdvancedSearchOpen, getAdvancedSearchValues } from './search-form-utils.js';
@@ -80,7 +80,8 @@ class SearchModule {
   clearSearchResults() {
     const tbody = document.querySelector('#search_results tbody');
     const thead = document.querySelector('#search_results thead');
-    if (tbody) tbody.querySelectorAll('tr').forEach(tr => tr.remove());
+    invalidateSearch();
+    tbody?.replaceChildren();
     if (thead) thead.style.display = 'none';
   }
 

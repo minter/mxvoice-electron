@@ -141,7 +141,7 @@ The module includes comprehensive error handling:
 ## Performance Considerations
 
 - Live search is debounced to 300ms
-- Results are limited to 50 for live search
+- All matching rows are rendered. New searches and resets invalidate older responses before rendering or recording analytics.
 - Database queries are optimized with prepared statements
 - UI updates are batched where possible
 - Rendering uses safe DOM creation (no HTML string concatenation). Rows are created with `document.createElement`, text is set via `textContent` (the category in a `.category-tag` span, the title in a `.song-title-text` span with the full title as its tooltip, the time through `formatDuration`), and drag handlers are attached with `addEventListener('dragstart', songDrag)`.
